@@ -39,6 +39,7 @@ drive : m6r_bringup + nav_launch を起動しておく。D435 は任意（無け
 static の各 bag の後に、<run>/notes.csv に追記する行の雛形を表示する
 （列は check_object_placement.py の bag,object,x_m,height_m,shape,expect,...。
 何も置かない bag は object=empty で x_m・height_m を空にする）。
+どの profile でも、記録後に各トピックの件数と欠落率を <run>/drop_counts.csv に足す。
 EOF
 }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -204,6 +205,38 @@ if [[ -n "$DUR" && -n "$VEL" ]]; then
     fi
 else
     warn "/velodyne_points が記録されていないか、件数を読めない。ros2 bag info ${OUT} で確かめ、撮り直す"
+fi
+
+# 欠落の集計を <run>/drop_counts.csv に残す（#226、#219 と共有）。上の警告は端末に出るだけで、
+# 後から「どの bag が欠けていたか」を比べられなかった。bag ごとに全トピックの件数を 1 行ずつ足す。
+# 期待の周期が決まっているトピックだけ expected と missing_ratio を埋める。今は /velodyne_points
+# （10 Hz、上の判定と同じ値）だけで、カメラ・自己位置・指令の周期と欠落の基準は #219 で決めて
+# ここの rate[] に足す。記録されなかった期待トピックも件数 0 で残す（無いことも欠落として数える）。
+# bag の中ではなく横に置くのは、notes.csv と同じく 1 つの <run> の bag を並べて比べるため。
+# bag 名に時刻が入るので、再実行しても同じ行は重ならない。
+DROPS="${RUN_DIR}/drop_counts.csv"
+[[ -e "$DROPS" ]] || echo 'bag,duration_s,topic,count,expected_hz,expected_count,missing_ratio' > "$DROPS"
+if printf '%s\n' "$INFO" | awk -v bag="$NAME" -v dur="${DUR:-}" '
+    BEGIN { rate["/velodyne_points"] = 10 }
+    # humble の ros2 bag info は 1 行目だけ "Topic information: Topic: ..." で始まる。
+    match($0, /Topic: [^ ]+/) {
+        topic = substr($0, RSTART + 7, RLENGTH - 7)
+        count = match($0, /Count: [0-9]+/) ? substr($0, RSTART + 7, RLENGTH - 7) : ""
+        row(topic, count); seen[topic] = 1
+    }
+    END { for (t in rate) if (!(t in seen)) row(t, 0) }
+    function row(topic, count,    hz, expected, ratio) {
+        hz = (topic in rate) ? rate[topic] : ""
+        expected = ""; ratio = ""
+        if (hz != "" && dur != "" && count != "") {
+            expected = sprintf("%.0f", dur * hz) + 0
+            ratio = (expected > 0) ? sprintf("%.3f", (expected - count > 0 ? expected - count : 0) / expected) : ""
+        }
+        printf "%s,%s,%s,%s,%s,%s,%s\n", bag, dur, topic, count, hz, expected, ratio
+    }' >> "$DROPS"; then
+    echo "==> 欠落の集計: ${DROPS}"
+else
+    warn "欠落の集計を ${DROPS} に書けない。ros2 bag info ${OUT} の件数を手で残す"
 fi
 
 if [[ "$PROFILE" == static ]]; then

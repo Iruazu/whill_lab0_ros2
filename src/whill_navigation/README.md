@@ -18,7 +18,7 @@ Nav2 と障害物前処理を起動する。実機手順は [runbook](../../docs
 | global costmap | static / inflation。動的obstacle層は含まない |
 | scan入力 | `/velodyne_points_no_ground` → `/scan` |
 | scanの高さ | base_link基準 0.05〜1.6m |
-| speed | slow=0.30、normal=0.45、fast=0.60m/s。既定slow |
+| speed | slow=0.30、normal=0.45、fast=0.60m/s。既定normal（#226 で統合起動に揃えた） |
 | BT | `config/navigate_to_pose_no_spin_bt.xml`。Spin/BackUpを含まない |
 
 速度選択はRPPとsmootherの前進上限だけを変更する。加減速や実測速度は別。設定の詳細は `config/nav2_params.yaml` と `pointcloud_to_laserscan.yaml` を参照。
