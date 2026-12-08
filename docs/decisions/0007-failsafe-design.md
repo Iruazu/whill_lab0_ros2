@@ -657,6 +657,8 @@ Layer D は `/scan` を受けるたびに `_last_scan_time` を更新するが�
 
 - 単体テスト `src/whill_safety/test/test_failsafe_layer_d_zone.py`: 4 辺（x 1.0 / 2.0 は軸上で境界を含む、y ±0.4 は 1 mm 内外）と 4 隅、pointcloud_to_laserscan の bin（float32 の角度）での左右対称、ノードからの呼び出し
 - 2026-11-27 の 2 本の `/scan` を `forward_zone_blocked()` と現行の定数に通した結果: drive03 は 2,360 scan 中 2 scan で遮断、最長の作動 0.5 秒（従来は 152.0 秒から bag の終わりまで約 88 秒）。drive04 は 2,116 scan 中 1 scan、0.5 秒（従来は約 54 秒の停止）。ただし車体が止まった位置での再計算で、止まらずに進んだ先で何を見るかは再現できない
+- 基準 bag（2026-07-24 19:05、843 秒）を `scripts/demo_regression.sh --level replay --only failsafe --measure` で 2 回再生: 作動 3 回、2.24 / 2.26 秒、走行中 0 回（扇形では 40〜42 回、約 33 秒）。`scripts/regression/baseline.json` の failsafe の閾値をこの値で取り直した（作動 2〜5 回、1.5〜4.0 秒、走行中 0 回）
+- 角度が inf / NaN の `/scan` や判定の例外では、ノードを落とさず塞がりとして扱う（落ちると `/cmd_vel_safety` が途絶え、twist_mux の safety 枠が開くため）
 
 ### 実機確認項目（未実施）
 
