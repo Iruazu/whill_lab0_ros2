@@ -1,0 +1,50 @@
+# PS5 (DualSense) のゲームパッド teleop（Issue #214）。USB-C・Bluetooth の
+# どちらでもボタン・軸の番号は同じ（2026-12-08 に両方で確認）。
+#
+# 上流 teleop_twist_joy の ps5.config.yaml は使わない。理由:
+#   - 上流のコメント「7 = L2, 5 = L1」は実物と合わない。2026-12-08 に本機
+#     （Linux hid_playstation, joy 3.3.0）で押して確かめた番号は
+#       ボタン 4 = L1, 5 = R1, 6 = L2, 7 = R2
+#       軸 0 = 左スティック左右（左が +）, 軸 1 = 左スティック上下（上が +）
+#       軸 3・4 = 右スティック, 軸 2・5 = L2・R2 の押し込み量（離すと +1）
+#   - 上流は前進 0.7 m/s、turbo 1.5 m/s。nav_launch の speed:=normal（0.45）
+#     より速い手動指令を出す理由がないので、最高を 0.45 にそろえる。
+#     配車 Web の手動救出（dispatch_node, 0.3 m/s・0.6 rad/s）より速い。
+#     救出ではなく手動走行の入口として、自律と同じ速さをユーザーが選んだ
+#     （2026-12-08）。後退も 0.45 になる（teleop_twist_joy は前後で別の
+#     スケールを持たない）。
+#
+# 有効化ボタンは L1（4）。押している間だけ動く。R2 は押し込み量で値が
+# 変わるトリガーで、長く押すと疲れるため使わない（ユーザー決定 2026-12-08）。
+# turbo は使わない（enable_turbo_button: -1）。
+#
+# 出力は teleop_joy_launch.py で /cmd_vel_teleop に付け替える。
+# twist_mux の teleop 枠（優先度 50, timeout 0.5 s）に入るので、
+# safety（100）が常に勝つ。
+
+joy_node:
+  ros__parameters:
+    device_id: 0
+    # 上流の launch は 0.3。スティックを 3 割倒すまで動かないのは
+    # 微速の救援で扱いにくい。静止時の値は 0.01 未満だった（2026-12-08）。
+    deadzone: 0.1
+    # ボタンを押したままスティックを動かさなくても 20 Hz で /joy を出す。
+    # これが無いと teleop_twist_joy も出力を止め、twist_mux の 0.5 s で
+    # 枠が外れて停止→再開を繰り返す。
+    autorepeat_rate: 20.0
+
+teleop_twist_joy_node:
+  ros__parameters:
+    require_enable_button: true
+    enable_button: 4          # L1（押している間だけ動く）
+    enable_turbo_button: -1   # 使わない
+
+    axis_linear:
+      x: 1                    # 左スティック上下
+    scale_linear:
+      x: 0.45                 # m/s。nav_launch の speed:=normal と同じ
+
+    axis_angular:
+      yaw: 0                  # 左スティック左右。左倒しで左旋回（+）
+    scale_angular:
+      yaw: 0.4                # rad/s。上流 ps5 の値のまま

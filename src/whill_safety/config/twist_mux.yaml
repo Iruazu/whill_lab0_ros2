@@ -7,8 +7,9 @@
 #
 # Priority scheme (ADR-0007 §twist_mux 優先度):
 #   safety     100   failsafe_node zero-twist (highest wins)
-#   teleop      50    manual /cmd_vel_teleop — iPad manual-rescue teleop
-#                     (feat/teleop-rescue, dispatch_node converts
+#   teleop      50    manual /cmd_vel_teleop. Two publishers: the PS5
+#                     gamepad (teleop_joy_launch.py, Issue #214, L1 held) and
+#                     the iPad manual-rescue teleop (dispatch_node converts
 #                     /dispatch/teleop -> /cmd_vel_teleop). Sits BELOW safety
 #                     on purpose: the Layer-D pedestrian stop (and every other
 #                     failsafe layer) still wins over a manual command, so an

@@ -6,6 +6,8 @@
 
 `m6r_bringup_launch.py` は odom bringup（センサ・WHILL・EKF）、NDT localizer、`safety_launch.py`（failsafe・twist_mux）を含む。内包するlaunchを別途起動しない。Nav2 / dispatch は別ターミナルで併用する。
 
+`joy:=true` で `teleop_joy_launch.py`（joy_node + teleop_twist_joy、#214）も起動する。PS5（USB-C か Bluetooth）、L1 を押している間だけ `/cmd_vel_teleop` を出す（最高 0.45 m/s・0.4 rad/s、設定は `config/teleop_joy_ps5.yaml`）。単独でも `ros2 launch whill_safety teleop_joy_launch.py` で起動できる。
+
 既定の `site:=campus-m8` は `docs/maps/campus-m8/static.pcd` を読む（2026-11-13、#190）。旧地図の fallback は `site:=campus`（`docs/maps/campus/static.pcd`）。`WHILL_MAPS_ROOT` で親ディレクトリを変更できる。PCDはGit対象外で、campus-m8 は正本を複製して sha256 を確かめる（`docs/maps/campus-m8/README.md` 2 節）。RealSenseは既定false。
 
 ## Localizer

@@ -187,6 +187,43 @@ Web で目的地を選ぶか地図をタップして実行する。計画失敗�
 
 並走者がジョイスティックに介入できる体制で行う。手動救出はボタンを押している間だけ指令を送る（途絶 0.4 秒でゼロ、無操作 20 秒で解除）。teleop が途絶えると Nav2 の指令に戻り得るので、救出の前に進行中の配車を取り消す。
 
+### ゲームパッドで手動操縦（配車 Web なし、#214）
+
+PS5（DualSense）を USB-C か Bluetooth でこの PC につなぐ。ボタン番号はどちらでも同じ（2026-12-08 に両方で確認）。T3（配車 Web）は起動しない。
+
+Bluetooth の登録は PC ごとに 1 回。ケーブルを抜き、クリエイト（タッチパッド左上）と PS ボタンを 3〜5 秒押してライトバーを速く点滅させてから:
+
+```bash
+bluetoothctl pairable on
+bluetoothctl --timeout 15 scan on
+bluetoothctl devices            # "DualSense Wireless Controller" の MAC を確かめる
+bluetoothctl pair <MAC>
+bluetoothctl trust <MAC>
+bluetoothctl connect <MAC>
+bluetoothctl pairable off
+```
+
+次からは PS ボタンを押すだけでつながる。無線が途切れると指令は 0.5 秒以内に止まる（操縦中に急に止まり得る）。T1 に `joy:=true` を付ける:
+
+```bash
+ros2 launch whill_safety m6r_bringup_launch.py site:=campus-m8 joy:=true
+```
+
+T2（Nav2）と T4（RViz）は 5・7 節のまま。Nav2 を使わず手動だけで動かすなら T2 も省ける。
+
+| 操作 | 動き |
+| --- | --- |
+| L1 を押したまま左スティック上下 | 前進・後退（最高 0.45 m/s） |
+| L1 を押したまま左スティック左右 | 旋回（最高 0.4 rad/s、左倒しで左） |
+| L1 を離す | ゼロを 1 回送って止まる。twist_mux の teleop 枠は 0.5 秒で空く |
+
+- teleop は優先度 50。failsafe（100）が勝つので、Layer D などの停止中は前進できない。Nav2（10）より強いので、走行中の goal があっても L1 を押せば手動が勝ち、離すと Nav2 の指令に戻り得る。L1 を押している間はスティックが中立でもゼロを出し続けるので、Nav2 は止まったままになる。手動に切り替えるときは先に goal を取り消す
+- 後退も最高 0.45 m/s。配車 Web の手動救出（0.3 m/s）より速い
+- 配車 Web の手動救出と同時に操作しない。両方が `/cmd_vel_teleop` に書く
+- 起動ログに `Opened joystick: ... DualSense` が出ることを確かめる。出なければ `ls /dev/input/js*` でつながりを見る
+- 統合起動（`start_dispatch_demo.sh`）はまだ `joy:=true` を渡さない（#226 で揃える）
+- ボタン番号の根拠と速度は `src/whill_safety/config/teleop_joy_ps5.yaml`
+
 ## 10. 停止と撤収
 
 Web で配車を取り消し、車体の停止を確かめる。T3 → T2 → T1 の順に Ctrl-C。RViz と録画も止める（dispatch を止めても Nav2 の goal は取り消されない）。
