@@ -125,3 +125,34 @@ def test_pair_frames_respects_max_gap():
     assert ov.pair_frames(clouds, images, 2, 0.05) == [
         (1, 1, pytest.approx(0.01)), (3, 2, pytest.approx(-0.01))]
     assert ov.pair_frames(clouds, [0.5], 2, 0.05) == []
+
+
+def test_rpy_to_R_fixed_value():
+    # tf2 の setRPY(0.1, 0.2, 0.3) = Rz(0.3)·Ry(0.2)·Rx(0.1) を手で掛けた値（小数 9 桁）。
+    # 往復の試験だけでは、規約を丸ごと取り違えても通るので値で固定する。
+    expected = [[0.936293364, -0.275095847, 0.218350663],
+                [0.289629478, 0.956425086, -0.036957014],
+                [-0.198669331, 0.097843395, 0.975170327]]
+    assert ov.rpy_to_R(0.1, 0.2, 0.3) == pytest.approx(np.array(expected), abs=1e-9)
+
+
+def test_rational_polynomial_matches_opencv():
+    cv2 = pytest.importorskip('cv2')
+    D = np.array([0.1, -0.05, 0.001, -0.002, 0.01, 0.02, -0.01, 0.005])
+    P = np.array([[0.3, -0.2, 2.0], [-0.5, 0.4, 3.0], [0.0, 0.0, 1.5]])
+    uv, _ = ov.project(P, K, D, 'rational_polynomial', 640, 480)
+    ref, _ = cv2.projectPoints(P, np.zeros(3), np.zeros(3), K, D)
+    assert uv == pytest.approx(ref[:, 0, :], abs=1e-6)
+
+
+def test_tf_conflict_warns_only_on_real_difference(capsys):
+    e = edges()
+    same = ('base_link', e['camera_link'][1].copy())
+    assert not ov.warn_tf_conflict(e, 'camera_link', same)
+    assert not ov.warn_tf_conflict(e, 'new_frame', same)
+    moved = e['camera_link'][1].copy()
+    moved[0, 3] += 1e-3
+    assert ov.warn_tf_conflict(e, 'camera_link', ('base_link', moved))
+    assert ov.warn_tf_conflict(e, 'camera_link', ('odom', e['camera_link'][1]))
+    err = capsys.readouterr().err
+    assert '違う値' in err and '親が' in err
