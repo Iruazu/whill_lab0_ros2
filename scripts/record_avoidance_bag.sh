@@ -107,6 +107,10 @@ SENSOR_TOPICS=(
 )
 DRIVE_TOPICS=(
     /whill/odom /odometry/filtered /pcl_pose /alignment_status
+    # twist_mux の 3 つの入力と出力 /cmd_vel、smoother の後の /whill/controller/cmd_vel。
+    # humble の twist_mux は選んだ入力の名前を出さないので、どれが選ばれたかは
+    # mux_selection_from_bag.py がこの 4 つと twist_mux.yaml から再構成する（#215）。
+    # 入力を 1 つでも外すと再構成できなくなる。
     /cmd_vel_nav /cmd_vel_teleop /cmd_vel_safety /cmd_vel /whill/controller/cmd_vel
     /scan /velodyne_points_no_ground
     /local_costmap/costmap /local_costmap/costmap_updates /local_costmap/published_footprint

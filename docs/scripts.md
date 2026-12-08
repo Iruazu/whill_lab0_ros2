@@ -31,6 +31,7 @@ OS・権限・ネットワークを変えるものがある。中身を確認し
 | `m6r_smoke_test.sh` | bag再生でlocalizer等を検証する入口 |
 | `m6r_record_calib_bag.sh` | 校正用bagの記録 |
 | `record_avoidance_bag.sh` | 屋外試験の bag を mcap で `~/bags/<run>/` に記録する。`--profile static`（#149 静止確認、D435 必須）/ `drive`（#156 受け入れ・比較、既定）。RMW・DDS XML・NIC・governor・入力トピックを録画前に確かめる。記録後に全トピックの件数を `<run>/drop_counts.csv` へ足す（欠落率は周期の基準がある `/velodyne_points` 10 Hz だけ。他の基準は #219 で決める） |
+| `mux_selection_from_bag.py` | drive の bag から、twist_mux が時刻ごとにどの入力（safety / teleop / navigation / none）を選んでいたかを再構成する（#215）。humble の twist_mux は選択を出さないので、3 つの入力の到着時刻と `src/whill_safety/config/twist_mux.yaml` の priority・timeout で同じ判定をし、`/cmd_vel` の各メッセージを同じ内容の入力と突き合わせて一致を確かめる。出力は `--out` の下の区間の CSV（区間ごとの出したはずの件数と記録された `/cmd_vel` の件数つき。何も出さない勝者の区間を見分ける）・`/cmd_vel` の出所の CSV・`summary.json`（一致の件数と一致率、内容で出所を決められなかった出力は ambiguous として別に数える、使った yaml の sha256）。記録時と設定が違う bag は `--config` でそのときの yaml を渡す。bag は読むだけ |
 | `check_object_placement.py` | 静止確認の bag で、置いた物と床が base_link のどこに出るかを LiDAR と深度で求める（#149、[計画書](plans/2026-10-28-avoidance-baseline.md) §4.2）。TF の既定値は校正台帳 §2.1（2026-11-13 のテープ固定より前の bag は計画書行の値を渡す）。見えるはずの物の未検出も報告する |
 | `move_bags.py` | `docs/` の bag を `~/bags/` へ移す。既定は確認だけ（[置き場](bags.md)） |
 | `m7_make_tls_cert.sh` | 配車Webの証明書作成。接続先IPを指定 |
@@ -90,6 +91,7 @@ OS・権限・ネットワークを変えるものがある。中身を確認し
 | `tests/test_step_accessible.py` | 段差処理のテスト |
 | `tests/test_check_object_placement.py` | `check_object_placement.py` の計算（校正表の判定・投影し直し・物の誤差・床の勾配）と、TF の既定値が launch・台帳と一致することのテスト（ROS 不要。ROS があれば bag の補正ツールとの一致も確かめる） |
 | `tests/test_lidar_yaw_from_drive.py` | `lidar_yaw_from_drive.py` の符号・蛇行と前後の揺れへの頑健さ・後退・停止の組を、合成の走行で確かめるテスト（ROS 不要） |
+| `tests/test_mux_selection_from_bag.py` | `mux_selection_from_bag.py` の再構成（優先度での上書き・0.5 秒の timeout とその境目・teleop を離した後・途切れ・timeout ≤ 0・priority 0 と丸め・同時刻）、yaml の読み方、`/cmd_vel` との突き合わせ（窓の端・1 対 1・ambiguous）を、合成のメッセージの列で確かめるテスト。priority・timeout は現行の `twist_mux.yaml` を読む。rosbag2_py があれば小さな bag を作って、無いトピックと 0 件のトピックの扱いも確かめる |
 | `tests/test_record_avoidance_bag.py` | `record_avoidance_bag.sh` の録画前の確認と記録後の確認のテスト（偽の ros2・ip。実機不要） |
 | `tests/test_dispatch_demo_launcher.py` | `start_stack.sh` と入口 `start_dispatch_demo.sh` の引数・配車なしで配車の検査を含まないこと・static.pcd の有無と sha256 の検査・終了処理のテスト（ROS・車体は起動しない） |
 | `tests/test_default_site_consistency.py` | 既定の site と variant が 3 つの launch・起動スクリプト・`check_map_sync.py` で揃っているかのテスト（ROS は使わない） |
