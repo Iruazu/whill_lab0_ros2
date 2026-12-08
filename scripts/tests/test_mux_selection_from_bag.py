@@ -1,13 +1,16 @@
 """mux_selection_from_bag.py の再構成を、合成のメッセージの列で確かめる。
 
-ROS・bag は使わない（read_bag 以外は yaml だけ）。priority と timeout は実際の
-src/whill_safety/config/twist_mux.yaml から読む（値を二重に持たないため、試験も同じ
-yaml を使う。yaml を変えたら試験の期待も変わるので、そのときは試験が気付かせる）。
+計算の試験は ROS・bag を使わない（yaml だけ）。ReadBagTests だけが小さな bag を作って
+read_bag を通し、rosbag2_py が import できない環境では飛ばす。priority と timeout は
+実際の src/whill_safety/config/twist_mux.yaml から読む（値を二重に持たないため、試験も
+同じ yaml を使う。yaml を変えたら試験の期待も変わるので、そのときは試験が気付かせる）。
 """
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+
+import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -65,6 +68,41 @@ class ConfigTests(unittest.TestCase):
             msb.load_inputs(self.write_yaml(
                 base % 20 + '    locks:\n      e: {topic: /e, timeout: 0.0, priority: 255}\n'))
         self.assertEqual(len(msb.load_inputs(self.write_yaml(base % 20))), 2)
+
+    def test_node_keys(self):
+        # ros2 の params ファイルは twist_mux・/twist_mux・/** のどれでも同じに読む。
+        body = ('  ros__parameters:\n    topics:\n'
+                '      a: {topic: /a, timeout: 0.5, priority: 10}\n')
+        for key in ('twist_mux', '/twist_mux', '/**'):
+            with self.subTest(key=key):
+                got = msb.load_inputs(self.write_yaml(f"'{key}':\n" + body))
+                self.assertEqual([i.topic for i in got], ['/a'])
+        with self.assertRaises(SystemExit):
+            msb.load_inputs(self.write_yaml('other_node:\n' + body))
+
+    def test_rejects_missing_fields_and_empty_topics(self):
+        # 上流の既定値で補わない。
+        head = 'twist_mux:\n  ros__parameters:\n    topics:\n'
+        for spec in ('{topic: /a, timeout: 0.5}', '{topic: /a, priority: 10}',
+                     '{timeout: 0.5, priority: 10}', 'null'):
+            with self.subTest(spec=spec):
+                with self.assertRaises(SystemExit) as cm:
+                    msb.load_inputs(self.write_yaml(head + f'      a: {spec}\n'))
+                self.assertIn('topics.a', str(cm.exception.code))
+        for tail in ('    topics: {}\n', '    other: 1\n'):
+            with self.subTest(tail=tail):
+                with self.assertRaises(SystemExit):
+                    msb.load_inputs(self.write_yaml('twist_mux:\n  ros__parameters:\n' + tail))
+
+    def test_priority_is_clamped(self):
+        # 上流は priority を 0〜255 に丸める。丸めた後に同じなら勝敗を決められない。
+        y = ('twist_mux:\n  ros__parameters:\n    topics:\n'
+             '      a: {topic: /a, timeout: 0.5, priority: 300}\n'
+             '      b: {topic: /b, timeout: 0.5, priority: -5}\n')
+        got = {i.name: i.priority for i in msb.load_inputs(self.write_yaml(y))}
+        self.assertEqual(got, {'a': 255, 'b': 0})
+        with self.assertRaises(SystemExit):
+            msb.load_inputs(self.write_yaml(y.replace('-5', '256')))
 
 
 class ReconstructTests(unittest.TestCase):
@@ -142,6 +180,34 @@ class ReconstructTests(unittest.TestCase):
         self.assertEqual(segs[-1][1], 3 * S)
         self.assertTrue(all(a[1] == b[0] for a, b in zip(segs, segs[1:])))
 
+    def test_zero_timeout_is_always_valid(self):
+        # 上流は timeout ≤ 0 を「切れない」と扱う。到着の前（stamp が 0）でも有効なので、
+        # 一度も届かない高優先の入力が下の入力を全部止める。
+        nav = [msb.Msg(S, 'nav', tw(0.3))]
+        for timeout in (0, -1):
+            with self.subTest(timeout=timeout):
+                inputs = [msb.Input('hold', '/h', timeout, 90),
+                          msb.Input('nav', '/n', S // 2, 10)]
+                self.assertEqual(msb.reconstruct(inputs, nav), [False])
+                self.assertEqual(msb.segments(inputs, nav, 0, 2 * S), [(0, 2 * S, 'hold')])
+
+    def test_priority_zero_never_wins(self):
+        # 上流は初期値 0 との strict な比較なので、priority 0 の入力は届いても出ない。
+        inputs = [msb.Input('zero', '/z', S // 2, 0)]
+        ev = [msb.Msg(0, 'zero', tw(0.3))]
+        self.assertEqual(msb.reconstruct(inputs, ev), [False])
+        self.assertEqual(msb.segments(inputs, ev, 0, S), [(0, S, 'none')])
+
+    def test_simultaneous_inputs_follow_arrival_order(self):
+        # 同じ時刻でも、twist_mux はコールバックの順に判定する。先に届いた nav は
+        # safety の時刻が更新される前なので通り、後なら捨てられる。bag の記録順と
+        # twist_mux の受け取り順は一致するとは限らない（冒頭の「再構成の限界」）。
+        nav, safety = msb.Msg(S, 'navigation', tw(0.3)), msb.Msg(S, 'safety', ZERO)
+        self.assertEqual(msb.reconstruct(INPUTS, [nav, safety]), [True, True])
+        self.assertEqual(msb.reconstruct(INPUTS, [safety, nav]), [True, False])
+        self.assertEqual(selection_at(msb.segments(INPUTS, [nav, safety], 0, 2 * S), 1.2),
+                         'safety')
+
     def test_nothing_before_first_message(self):
         nav = stream('navigation', 1.0, 2.0, 10, tw(0.3))
         segs = msb.segments(INPUTS, nav, 0, 2 * S)
@@ -194,6 +260,63 @@ class ValidationTests(unittest.TestCase):
         out = [msb.Msg(1_100_000, msb.OUTPUT_TOPIC, ZERO)]
         v = msb.analyse(INPUTS, ev, out, 0, S)['validation']
         self.assertEqual(v['observed_source'], {'ambiguous': 1})
+        # 曖昧な出力は agree / disagree に混ぜない。
+        self.assertEqual((v['agree'], v['disagree'], v['ambiguous_agree']), (0, 0, 1))
+        self.assertIsNone(v['agree_rate'])
+
+    def test_ambiguous_prefers_published_candidate(self):
+        # 最も近い候補（5 ms の nav のゼロ）は safety が有効なので捨てられたはず。
+        # 候補が複数の入力にまたがるときは、勝者だった safety の 0 ms を選ぶ。
+        ev = [msb.Msg(0, 'safety', ZERO), msb.Msg(5_000_000, 'navigation', ZERO)]
+        out = [msb.Msg(5_100_000, msb.OUTPUT_TOPIC, ZERO)]
+        res = msb.analyse(INPUTS, ev, out, 0, S)
+        v = res['validation']
+        self.assertEqual((v['ambiguous_agree'], v['ambiguous_disagree'], v['disagree']), (1, 0, 0))
+        self.assertEqual(res['attribution'][0][1:3], ('ambiguous', True))
+
+    def test_ambiguous_without_published_candidate_is_disagree(self):
+        # safety の 0 ms は自分の出力に使われ、残る候補の nav と teleop はどちらも捨てた
+        # はずのもの。それでも出ていたら、曖昧な不一致として数える。
+        ev = [msb.Msg(0, 'safety', tw(-0.1)), msb.Msg(10_000_000, 'navigation', ZERO),
+              msb.Msg(12_000_000, 'teleop', ZERO)]
+        out = [msb.Msg(100_000, msb.OUTPUT_TOPIC, tw(-0.1)),
+               msb.Msg(12_100_000, msb.OUTPUT_TOPIC, ZERO)]
+        v = msb.analyse(INPUTS, ev, out, 0, S)['validation']
+        self.assertEqual((v['agree'], v['ambiguous_disagree']), (1, 1))
+        self.assertEqual(v['agree_rate'], 1.0)
+
+    def test_match_window_edges(self):
+        out = [msb.Msg(S, msb.OUTPUT_TOPIC, tw(0.3))]
+        lead, lag = round(msb.INPUT_LEAD_S * S), round(msb.INPUT_LAG_S * S)
+        for dt, src in ((-lead, 'navigation'), (-lead - 1, 'unmatched'),
+                        (lag, 'navigation'), (lag + 1, 'unmatched')):
+            with self.subTest(dt=dt):
+                ev = [msb.Msg(S + dt, 'navigation', tw(0.3))]
+                got = msb.attribute(ev, out, msb.reconstruct(INPUTS, ev))
+                self.assertEqual(got[0][0], src)
+
+    def test_each_input_matches_one_output(self):
+        # failsafe のゼロは毎回同じ内容。1 通の入力は 1 つの出力にだけ対応させる。
+        ev = stream('safety', 0.0, 0.15, 20)
+        out = self.mux_output(ev, [True] * 3)
+        v = msb.analyse(INPUTS, ev, out, 0, S)['validation']
+        self.assertEqual((v['agree'], v['predicted_but_not_observed']), (3, 0))
+        dup = [msb.Msg(100_000, msb.OUTPUT_TOPIC, ZERO), msb.Msg(200_000, msb.OUTPUT_TOPIC, ZERO)]
+        got = msb.attribute(ev[:1], dup, [True])
+        self.assertEqual([g[0] for g in got], ['safety', 'unmatched'])
+
+    def test_segment_rows_count_published_and_observed(self):
+        ev = merged(stream('navigation', 0.0, 4.0, 10, tw(0.3, 0.05)),
+                    stream('safety', 1.0, 2.0, 20))
+        out = self.mux_output(ev, msb.reconstruct(INPUTS, ev))
+        rows = msb.analyse(INPUTS, ev, out, 0, 5 * S)['segments']
+        self.assertEqual(sum(r[3] for r in rows), len(out))
+        self.assertTrue(all(r[3] == r[4] for r in rows), rows)
+        # safety の最後のゼロ（1.95 s）の後、2.45 s までは safety が選ばれたまま何も出ない。
+        safety = next(r for r in rows if r[2] == 'safety')
+        self.assertEqual(safety[1], round(2.45 * S))
+        self.assertFalse([m for m in out if 1.95 * S + 1e6 < m.t_ns < safety[1]])
+        self.assertIsNone(msb.analyse(INPUTS, ev, None, 0, 5 * S)['segments'][0][4])
 
     def test_nonzero_safety_is_counted(self):
         # Layer D の救出の中継（#161）は safety 枠からゼロでない指令が出る。
@@ -207,6 +330,59 @@ class ValidationTests(unittest.TestCase):
         res = msb.analyse(INPUTS, ev, None, 0, S)
         self.assertIsNone(res['validation'])
         self.assertAlmostEqual(res['selected_seconds']['navigation'], 1.0)
+
+
+class ReadBagTests(unittest.TestCase):
+    """小さな bag を作って read_bag と process_bag を通す。rosbag2_py が無ければ飛ばす。"""
+
+    def write_bag(self, topics):
+        rosbag2_py = pytest.importorskip('rosbag2_py')
+        from geometry_msgs.msg import Twist
+        from rclpy.serialization import serialize_message
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        uri = str(Path(d.name) / 'bag')
+        w = rosbag2_py.SequentialWriter()
+        w.open(rosbag2_py.StorageOptions(uri=uri, storage_id='sqlite3'),
+               rosbag2_py.ConverterOptions('cdr', 'cdr'))
+        for topic, msgs in topics.items():
+            w.create_topic(rosbag2_py.TopicMetadata(
+                name=topic, type='geometry_msgs/msg/Twist', serialization_format='cdr'))
+            for t_ns, lx in msgs:
+                m = Twist()
+                m.linear.x = lx
+                w.write(topic, serialize_message(m), t_ns)
+        del w   # humble の writer は破棄のときに metadata.yaml を書く
+        return uri
+
+    def test_missing_and_zero_count_topics(self):
+        # teleop と /whill/controller/cmd_vel は無い、nav と /cmd_vel は 0 件。
+        uri = self.write_bag({
+            '/cmd_vel_safety': [(S + k * 50_000_000, 0.0) for k in range(4)],
+            '/cmd_vel_nav': [], '/cmd_vel': []})
+        _, entry, _ = msb.process_bag(uri, INPUTS)
+        self.assertEqual(entry['missing_topics'],
+                         ['/cmd_vel_teleop', '/cmd_vel_nav', '/cmd_vel',
+                          '/whill/controller/cmd_vel'])
+        # 無い（null）と 0 件は topic_counts で見分けられる。
+        self.assertIsNone(entry['topic_counts']['/cmd_vel_teleop'])
+        self.assertEqual(entry['topic_counts']['/cmd_vel_nav'], 0)
+        self.assertIsNone(entry['validation'])
+        self.assertEqual(entry['inputs']['safety']['received'], 4)
+
+    def test_reads_inputs_and_outputs(self):
+        # nav 5 通（1.0〜1.4 s）はすべて通り、1.45 s の safety のゼロは記録の /cmd_vel に無い。
+        nav = [(S + k * 100_000_000, 0.3) for k in range(5)]
+        uri = self.write_bag({
+            '/cmd_vel_nav': nav, '/cmd_vel': [(t + 100_000, v) for t, v in nav],
+            '/cmd_vel_safety': [(S + 450_000_000, 0.0)],
+            '/whill/controller/cmd_vel': [(S, 0.0)]})
+        _, entry, start_ns = msb.process_bag(uri, INPUTS)
+        self.assertEqual(start_ns, S)
+        self.assertEqual(entry['missing_topics'], ['/cmd_vel_teleop'])
+        v = entry['validation']
+        self.assertEqual((v['agree'], v['disagree'], v['cmd_vel_messages']), (5, 0, 5))
+        self.assertEqual(v['predicted_but_not_observed'], 1)
 
 
 if __name__ == '__main__':
