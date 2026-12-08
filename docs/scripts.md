@@ -52,6 +52,7 @@ OS・権限・ネットワークを変えるものがある。中身を確認し
 | `velodyne_reproject_verify.sh`, `velodyne_compare_clouds.py` | 上の補正を、パケットのある bag でドライバ（velodyne_transform_node）の出力と点ごとに比べる（[手順](maps/campus-m8/README.md)） |
 | `lidar_floor_fit.py` | 静止 bag の床面から base_link→velodyne の z・roll・pitch を求める（校正台帳 §2.1 の出典） |
 | `lidar_yaw_from_drive.py` | 走行 bag の NDT の姿勢（記録の `/pcl_pose` か `ndt_replay_compare.py` の `poses_full.txt`）から、進んだ向きと車体の向きの差で base_link→velodyne の yaw を求める（#149、[方法](lidar-yaw-measurement.md)）。`--stops` で停止の組を使う |
+| `overlay_lidar_on_image.py` | 静止 bag の LiDAR 点群を D435 のカラー画像に重ね、base_link→camera_link が合っているかを目で確かめる（#146）。変換は bag の `/tf_static`（velodyne → base_link → camera_link → color optical）、投影は `camera_info` の K・D（plumb_bob）。点群と画像は header.stamp の差 `--max-gap`（既定 0.05 s）以内で組む。`--camera-xyz` / `--camera-rpy` で camera_link の値を置き換え、`--sweep` で ±1°・±3 cm ずらした候補の一覧（`--crop` `--zoom` で拡大）を出す。`--color-by intensity` で路面の白線と比べる。ROS の Python パスは `-I` でも足す。bag は読むだけ |
 | `imu_investigation/` | GLIM の IMU 調査（#147）の対照実験と解析。[報告](reports/2026-11-02-glim-imu-root-cause.md) |
 | `m5r3_export_merged_ply.py` | 結合点群の出力 |
 | `m5r_glim_to_pcd.py` | GLIM結果のPCD化 |
@@ -92,6 +93,7 @@ OS・権限・ネットワークを変えるものがある。中身を確認し
 | `tests/test_check_object_placement.py` | `check_object_placement.py` の計算（校正表の判定・投影し直し・物の誤差・床の勾配）と、TF の既定値が launch・台帳と一致することのテスト（ROS 不要。ROS があれば bag の補正ツールとの一致も確かめる） |
 | `tests/test_lidar_yaw_from_drive.py` | `lidar_yaw_from_drive.py` の符号・蛇行と前後の揺れへの頑健さ・後退・停止の組を、合成の走行で確かめるテスト（ROS 不要） |
 | `tests/test_mux_selection_from_bag.py` | `mux_selection_from_bag.py` の再構成（優先度での上書き・0.5 秒の timeout とその境目・teleop を離した後・途切れ・timeout ≤ 0・priority 0 と丸め・同時刻）、yaml の読み方、`/cmd_vel` との突き合わせ（窓の端・1 対 1・ambiguous）を、合成のメッセージの列で確かめるテスト。priority・timeout は現行の `twist_mux.yaml` を読む。rosbag2_py があれば小さな bag を作って、無いトピックと 0 件のトピックの扱いも確かめる |
+| `tests/test_overlay_lidar_on_image.py` | `overlay_lidar_on_image.py` の投影（光軸上・横と上のずれ・カメラの後ろ・plumb_bob が OpenCV と一致）、TF の連鎖、ずらしの符号（pitch + で物が上、yaw + で物が右）、点群と画像の組み方を合成の点で確かめるテスト（ROS 不要） |
 | `tests/test_record_avoidance_bag.py` | `record_avoidance_bag.sh` の録画前の確認と記録後の確認のテスト（偽の ros2・ip。実機不要） |
 | `tests/test_dispatch_demo_launcher.py` | `start_stack.sh` と入口 `start_dispatch_demo.sh` の引数・配車なしで配車の検査を含まないこと・static.pcd の有無と sha256 の検査・終了処理のテスト（ROS・車体は起動しない） |
 | `tests/test_default_site_consistency.py` | 既定の site と variant が 3 つの launch・起動スクリプト・`check_map_sync.py` で揃っているかのテスト（ROS は使わない） |
