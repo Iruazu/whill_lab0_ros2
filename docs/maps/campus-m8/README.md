@@ -2,7 +2,7 @@
 
 M8-2（#152〜#155）で、07-10 の地図用 bag から作り直した campus 地図。旧 `campus` は残し、別の site として置く。
 
-**2026-11-13 から既定の site**（ユーザー判断、#190）。3 つの launch・`start_dispatch_demo.sh`・`check_map_sync.py`・Web の背景の既定は campus-m8 で、Nav2 は手塗りの候補（`map_variant:=candidate`、3 節）を読む。旧 `campus` は fallback として `site:=campus`（Nav2 は `map_variant:=v2`）で選べる（[runbook](../../runbook-live-demo.md)「旧地図（campus）に戻す」）。屋外の受入（#156）は既定にするための条件から外し、既定にした後の検証として行う。手塗りの確定（#154）もまだ。
+**2026-11-13 から既定の site**（ユーザー判断、#190）。3 つの launch・`start_stack.sh`・`check_map_sync.py`・Web の背景の既定は campus-m8 で、Nav2 は手塗りの候補（`map_variant:=candidate`、3 節）を読む。旧 `campus` は fallback として `site:=campus`（Nav2 は `map_variant:=v2`）で選べる（[runbook](../../runbook-live-demo.md)「旧地図（campus）に戻す」）。屋外の受入（#156）は既定にするための条件から外し、既定にした後の検証として行う。手塗りの確定（#154）もまだ。
 
 **2026-11-19 から `candidate` は、手塗りを補正後の地理院の縁まで広げた版（154w）**（ユーザー判断 R7、R6 は gap 1 の版）。広げる前の手塗りのままの版は `map_variant:=candidate_hand`（`occupancy_candidate_hand.yaml` → `v2/candidate_hand_final.pgm`）で選べる。戻し方は 3 節 154w の「採用」と [runbook](../../runbook-live-demo.md)「手塗りのままの地図（candidate_hand）に戻す」。
 
@@ -239,7 +239,7 @@ scripts/map_align.py --old-traj docs/maps/campus/traj_lidar.txt --new-traj docs/
   cd ~/whill_lab0_ros2   # このブランチの checkout
   git show b36b204:docs/maps/campus/v2/final.pgm | cmp - /tmp/old/final_recomposed.pgm && echo "b36b204 と同一"
   ```
-- `v2/candidate_final.pgm`、`occupancy_candidate.yaml`：候補のマスクで合成した地図。`nav_launch.py site:=campus-m8 map_variant:=candidate` で読める。`occupancy.yaml`（variant 無指定）は、確定するまで置かない。2026-11-13 に既定の site にしたので、variant を省いたときも nav_launch はこの候補を読む（`_DEFAULT_VARIANT_BY_SITE`）。確定して `occupancy.yaml` を置いたら、その対応と `start_dispatch_demo.sh`・`check_map_sync.py` の対応を消す。
+- `v2/candidate_final.pgm`、`occupancy_candidate.yaml`：候補のマスクで合成した地図。`nav_launch.py site:=campus-m8 map_variant:=candidate` で読める。`occupancy.yaml`（variant 無指定）は、確定するまで置かない。2026-11-13 に既定の site にしたので、variant を省いたときも nav_launch はこの候補を読む（`_DEFAULT_VARIANT_BY_SITE`）。確定して `occupancy.yaml` を置いたら、その対応と `start_stack.sh`・`check_map_sync.py` の対応を消す。
 - 2026-11-19 に、この節の候補を地理院の縁まで広げた版（154w）を `candidate` に採用した（下の 154w 節「採用」）。ここで作った手塗りのままの地図は `v2/candidate_hand_final.pgm`・`occupancy_candidate_hand.yaml`（`map_variant:=candidate_hand`）、その入力のマスクは `v2/candidates/candidate_{roadway,free}_merged_hand.png` として残した。下の「再現」の最後の合成は、出力を `candidate_final.pgm` に書くと広げた版を手塗りのままで上書きするので、作り直すときは `--output-pgm $D/v2/candidate_hand_final.pgm` に読み替え、入力も `*_hand.png` にする（`map_transfer_masks.py` も `candidate_*_merged.png` を上書きするので、作り直したら 154w 節の「採用」をやり直す）。
 
 ### 候補の合成の結果
@@ -1053,7 +1053,7 @@ R6（`band_salt`）：帯へ戻して消した点は **792 セル、766 成分**
 
 runtime が読む物と変えた物：
 
-- Nav2（map_server）が読むのは `nav_launch.py` が解決する `occupancy_<variant>.yaml` と、その `image` の pgm だけ。campus-m8 の既定の variant は `candidate`（`_DEFAULT_VARIANT_BY_SITE`、`start_dispatch_demo.sh` の `demo_variant_for`、`check_map_sync.py` の `DEMO_VARIANT_BY_SITE`）。`occupancy_candidate.yaml` は `v2/candidate_final.pgm` を指したまま変えず、pgm の中身を広げた版に差し替えた。launch・パラメータ・variant の対応は変えていない。
+- Nav2（map_server）が読むのは `nav_launch.py` が解決する `occupancy_<variant>.yaml` と、その `image` の pgm だけ。campus-m8 の既定の variant は `candidate`（`_DEFAULT_VARIANT_BY_SITE`、`start_stack.sh` の `demo_variant_for`、`check_map_sync.py` の `DEMO_VARIANT_BY_SITE`）。`occupancy_candidate.yaml` は `v2/candidate_final.pgm` を指したまま変えず、pgm の中身を広げた版に差し替えた。launch・パラメータ・variant の対応は変えていない。
 - 配車 Web の背景（`src/whill_dispatch/web/map.png`、`map_meta.json`）は広げた版で作り直した（`source_pgm` は同じ `v2/candidate_final.pgm`）。
 - NDT（localizer）は `static.pcd` を読み、占有格子は読まない。`static.pcd`・waypoint・TF・校正値は変えていない。
 

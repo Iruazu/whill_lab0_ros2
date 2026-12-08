@@ -33,10 +33,10 @@ Image.MAX_IMAGE_PIXELS = None
 
 REPO = Path(__file__).resolve().parents[1]
 # 現用デモの地図。2026-11-13 に campus-m8 を既定にした（#190）。--variant を省くと、
-# site ごとに start_dispatch_demo.sh が nav_launch へ渡す map_variant と同じものを使う。
+# site ごとに start_stack.sh が nav_launch へ渡す map_variant と同じものを使う。
 # campus-m8 は手塗りの確定前で occupancy.yaml が無く、候補の candidate を読む。
 # 旧 campus（fallback）と、表に無い site は従来どおり v2。対応を変えるときは
-# start_dispatch_demo.sh の demo_variant_for と nav_launch.py の
+# start_stack.sh の demo_variant_for と nav_launch.py の
 # _DEFAULT_VARIANT_BY_SITE も揃える。
 DEFAULT_SITE = 'campus-m8'
 DEFAULT_VARIANT = 'v2'

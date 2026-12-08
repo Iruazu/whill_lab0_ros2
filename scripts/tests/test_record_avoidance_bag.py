@@ -101,6 +101,32 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn('撮り直す', r.stderr)
 
+    def read_drops(self, run):
+        lines = (self.bags / run / 'drop_counts.csv').read_text().splitlines()
+        self.assertEqual(lines[0],
+                         'bag,duration_s,topic,count,expected_hz,expected_count,missing_ratio')
+        return {line.split(',')[2]: line.split(',') for line in lines[1:]}
+
+    def test_drop_counts_are_kept(self):
+        # 欠落の集計が <run>/drop_counts.csv に残る（#226、#219 と共有）。humble の bag info は
+        # 最初のトピックだけ "Topic information: " が前に付く。
+        info = INFO_OK.replace('Count: 120', 'Count: 90').replace(
+            'Topic: /velodyne_points', 'Topic information: Topic: /velodyne_points')
+        r = self.run_script('--profile', 'static', '--run', 'r1', 'x', info=info)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = self.read_drops('r1')
+        self.assertEqual(rows['/velodyne_points'][3:], ['90', '10', '120', '0.250'])
+        # 周期の基準が無いトピックは件数だけ（基準は #219 で決める）。
+        self.assertEqual(rows['/tf_static'][3:], ['1', '', '', ''])
+        # 2 本目は同じ CSV に足す。ヘッダは 1 回だけ。
+        self.run_script('--profile', 'static', '--run', 'r1', 'y', info=INFO_NO_CLOUD)
+        text = (self.bags / 'r1' / 'drop_counts.csv').read_text()
+        self.assertEqual(text.count('bag,duration_s'), 1)
+        # 記録されなかった期待トピックも、件数 0・欠落 1.000 で残る。
+        missing = [l for l in text.splitlines() if l.startswith('y_') and '/velodyne_points' in l]
+        self.assertEqual(len(missing), 1)
+        self.assertTrue(missing[0].endswith(',0,10,120,1.000'), missing[0])
+
     def test_required_cloud_silent_fails(self):
         r = self.run_script('--profile', 'static', 'x', silent='/velodyne_points')
         self.assertEqual(r.returncode, 1)

@@ -57,7 +57,7 @@ localizer は `NDT_OMP`、`use_odom: true`、`predict_pose_from_previous_delta: 
 
 twist_mux の全入力タイムアウトは 0.5 秒。failsafe の優先度100、手動50、Nav2 10。mux の出力は速度平滑化を通るため、停止指令の発行と車体の即時停止は同義ではない。
 
-`speed:=slow|normal|fast` は RPP と smoother の前進速度上限を 0.30 / 0.45 / 0.60 m/s に設定する。既定は slow。runbook のデモ構成は normal を明示する。速度上限は実測速度・停止距離を保証しない。
+`speed:=slow|normal|fast` は RPP と smoother の前進速度上限を 0.30 / 0.45 / 0.60 m/s に設定する。既定は normal（#226 で統合起動 `scripts/start_stack.sh` の既定に揃えた）。速度上限は実測速度・停止距離を保証しない。
 
 RPP の `use_collision_detection` は true。カスタム BT は Spin / BackUp を含まないが、behavior_server のプラグイン設定には残っている。failsafe の監視範囲と制約は [安全層 README](../src/whill_safety/README.md) を参照。
 
