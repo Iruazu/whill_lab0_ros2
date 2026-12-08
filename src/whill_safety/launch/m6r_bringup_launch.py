@@ -92,6 +92,7 @@ from launch.actions import (
     IncludeLaunchDescription,
     OpaqueFunction,
 )
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 # SetRemap lives in launch_ros.actions, NOT launch.actions — importing it
@@ -253,6 +254,12 @@ def generate_launch_description():
         get_package_share_directory('velodyne_pointcloud'),
         'params', 'VLP16_hires_db.yaml')
 
+    teleop_joy_launch = os.path.join(
+        get_package_share_directory('whill_safety'),
+        'launch',
+        'teleop_joy_launch.py',
+    )
+
     use_sim_time = LaunchConfiguration('use_sim_time')
 
     return LaunchDescription([
@@ -309,6 +316,14 @@ def generate_launch_description():
                         'silent this long after its first message stops '
                         'the chair (D:scan_silent); 0.0 (default) disables '
                         'it. Recommended 0.5 after the #156 field check.'),
+        DeclareLaunchArgument(
+            'joy',
+            default_value='false',
+            description='true でゲームパッド teleop（teleop_joy_launch.py, '
+                        'Issue #214）も起動する。PS5、L1 を押している'
+                        '間だけ /cmd_vel_teleop を出す。既定 false: '
+                        'ゲームパッドが無いと joy_node が開けずに警告を出し'
+                        '続けるため。'),
 
         # M4-R odom layer: sensors + driver + EKF.
         IncludeLaunchDescription(
@@ -340,4 +355,11 @@ def generate_launch_description():
                 'failsafe_scan_silent_sec':
                     LaunchConfiguration('failsafe_scan_silent_sec'),
             }.items()),
+
+        # ゲームパッド teleop（#214）。twist_mux の teleop 枠に入るので
+        # safety_launch の後ろに置く。
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(teleop_joy_launch),
+            condition=IfCondition(LaunchConfiguration('joy')),
+            launch_arguments={'use_sim_time': use_sim_time}.items()),
     ])

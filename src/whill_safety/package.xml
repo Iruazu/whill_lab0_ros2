@@ -54,6 +54,10 @@
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>twist_mux</exec_depend>
 
+  <!-- ゲームパッド teleop (Issue #214, launch/teleop_joy_launch.py). -->
+  <exec_depend>joy</exec_depend>
+  <exec_depend>teleop_twist_joy</exec_depend>
+
   <test_depend>ament_cmake_pytest</test_depend>
 
   <export>
