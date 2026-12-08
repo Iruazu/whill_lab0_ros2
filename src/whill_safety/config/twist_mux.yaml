@@ -25,6 +25,12 @@
 # 0.5 s is the outermost dead-man: when the operator lifts a finger the UI
 # and dispatch_node both stop publishing, and this timeout drops the teleop
 # slot so nav (or a stopped bus) resumes even if those two failed.
+#
+# twist_mux does not publish which input won, so scripts/mux_selection_from_
+# bag.py (Issue #215) replays the same rule from the recorded inputs and reads
+# priority / timeout from THIS file. It refuses equal priorities and `locks`
+# (neither can be reconstructed from a bag); adding either needs that script
+# updated too.
 twist_mux:
   ros__parameters:
     topics:

@@ -151,6 +151,17 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn('failsafe の入力が揃わない', r.stderr)
 
+    def test_drive_records_mux_inputs_and_outputs(self):
+        # mux_selection_from_bag.py（#215）の再構成に要るトピック。1 つでも欠けると、
+        # どの入力が選ばれたかを bag から出せなくなる。
+        r = self.run_script('--profile', 'drive', '--run', 'r1', 'lap1')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        bag = next(p for p in (self.bags / 'r1').iterdir() if p.is_dir())
+        recorded = (bag / 'cmd').read_text().split()
+        for topic in ('/cmd_vel_safety', '/cmd_vel_teleop', '/cmd_vel_nav', '/cmd_vel',
+                      '/whill/controller/cmd_vel'):
+            self.assertIn(topic, recorded)
+
     def test_drive_does_not_require_cmd_vel(self):
         # 停止中は twist_mux が何も出さない。/cmd_vel が無くても録画できること。
         r = self.run_script('--profile', 'drive', 'lap1', silent='/cmd_vel')
