@@ -25,7 +25,7 @@ scripts/start_stack.sh --dispatch    # 配車あり（見学デモ）: 上に配
 | `--dispatch` | 配車 Web（TLS）も起動する |
 | `--dry-run` | 実行内容と起動前の確認の一覧だけ表示 |
 | `--no-rviz` | RViz を起動しない（初期位置は別途指定） |
-| `--no-joy` | ゲームパッド teleop を起動しない（「ゲームパッドで手動操縦」） |
+| `--no-joy` | ゲームパッド teleop を起動しない（9 節「ゲームパッドで手動操縦」）。別ターミナルで teleop を起動していると、`--no-joy` でも既存スタックとして止まる |
 | `--speed slow` / `--speed fast` | 低速 0.30 / 高速 0.60 m/s |
 | `--variant candidate_hand` | 広げる前の手塗りのままの地図。配車ありでは Web 背景の作り直しが要る（「手塗りのままの地図（candidate_hand）に戻す」） |
 | `--site campus` | 旧地図（fallback）。配車ありでは Web 背景の作り直しが要る（「旧地図（campus）に戻す」） |

@@ -382,8 +382,11 @@ PY
     nodes=$(timeout 10 ros2 node list 2>/dev/null) || fail 'ROSノード一覧を取得できません'
     # dispatch_node は配車なしでも残す。別ターミナルの配車が動いていれば、同じ車体へ
     # goal を送り得るので、どちらのモードでも起動を止める。
-    if printf '%s\n' "$nodes" | grep -Eq '^/(whill|ekf_filter_node|lidar_localization|failsafe_node|twist_mux|controller_server|dispatch_node|velodyne_driver_node|joy_node|teleop_twist_joy_node)$'; then
-        fail '既存の実機スタックが動いています。起動元で停止してください'
+    # 検出対象に joy 系を足したので、どのノードで止めたかを出して切り分けやすくする。
+    local found
+    found=$(printf '%s\n' "$nodes" | grep -E '^/(whill|ekf_filter_node|lidar_localization|failsafe_node|twist_mux|controller_server|dispatch_node|velodyne_driver_node|joy_node|teleop_twist_joy_node)$' || true)
+    if [[ -n "$found" ]]; then
+        fail "既存の実機スタックが動いています（$(printf '%s' "$found" | tr '\n' ' ')）。起動元で停止してください"
     fi
     if $WITH_RVIZ; then
         command -v rviz2 >/dev/null || fail 'rviz2がありません'

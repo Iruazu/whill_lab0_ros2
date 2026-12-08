@@ -39,7 +39,8 @@ drive : m6r_bringup + nav_launch を起動しておく。D435 は任意（無け
 static の各 bag の後に、<run>/notes.csv に追記する行の雛形を表示する
 （列は check_object_placement.py の bag,object,x_m,height_m,shape,expect,...。
 何も置かない bag は object=empty で x_m・height_m を空にする）。
-どの profile でも、記録後に各トピックの件数と欠落率を <run>/drop_counts.csv に足す。
+どの profile でも、記録後に各トピックの件数を <run>/drop_counts.csv に足す
+（欠落率は周期の基準がある /velodyne_points だけ）。
 EOF
 }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -72,7 +73,7 @@ RUN=${RUN:-$(date +%Y-%m-%d)-${PROFILE}}
 # (1) RMW: FastDDS だと /velodyne_points が 1 Hz に詰まる（2026-06-24 実測、m6r_record_calib_bag.sh）。
 [[ "${RMW_IMPLEMENTATION:-}" == rmw_cyclonedds_cpp ]] \
     || fail "RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION:-未設定}。export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"
-# (2) DDS XML: 全端末で揃える。runbook と start_dispatch_demo.sh は runtime-min を使う。
+# (2) DDS XML: 全端末で揃える。runbook と start_stack.sh は runtime-min を使う。
 XML="${CYCLONEDDS_URI:-}"
 XML="${XML#file://}"
 [[ -n "$XML" && -r "$XML" ]] || fail "CYCLONEDDS_URI が未設定か読めない: ${CYCLONEDDS_URI:-未設定}"
@@ -215,7 +216,9 @@ fi
 # bag の中ではなく横に置くのは、notes.csv と同じく 1 つの <run> の bag を並べて比べるため。
 # bag 名に時刻が入るので、再実行しても同じ行は重ならない。
 DROPS="${RUN_DIR}/drop_counts.csv"
-[[ -e "$DROPS" ]] || echo 'bag,duration_s,topic,count,expected_hz,expected_count,missing_ratio' > "$DROPS"
+# 書けなくても bag は残っているので、set -e で止めずに警告だけ出して後の案内へ進む。
+[[ -e "$DROPS" ]] || echo 'bag,duration_s,topic,count,expected_hz,expected_count,missing_ratio' > "$DROPS" \
+    || warn "drop_counts.csv を作れません: $DROPS"
 if printf '%s\n' "$INFO" | awk -v bag="$NAME" -v dur="${DUR:-}" '
     BEGIN { rate["/velodyne_points"] = 10 }
     # humble の ros2 bag info は 1 行目だけ "Topic information: Topic: ..." で始まる。

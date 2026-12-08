@@ -15,7 +15,7 @@
 
 現用デモの既定 site は `campus-m8`（2026-11-13、#190）で、`occupancy_candidate.yaml` → `v2/candidate_final.pgm`。旧 `campus` は fallback で、`occupancy_v2.yaml` → `v2/final.pgm`。Web背景は別成果物の `src/whill_dispatch/web/map.png` / `map_meta.json`（1組だけ。現在は campus-m8 から作成）であり、地図・site の変更時に再生成する。食い違いは `scripts/check_map_sync.py` で検出する。
 
-既定の site を変えたときに揃えるもの：3 つの launch（`m6r_bringup_launch.py`、`nav_launch.py`、`dispatch_launch.py`）の `_DEFAULT_SITE`、`nav_launch.py` の `_DEFAULT_VARIANT_BY_SITE`、`scripts/start_dispatch_demo.sh` の `SITE` と `demo_variant_for`、`scripts/check_map_sync.py` の `DEFAULT_SITE` と `DEMO_VARIANT_BY_SITE`、`scripts/m7_make_web_map.py` の既定の `--yaml`、Web背景、runbook。回帰チェック（`scripts/regression/`）は基準 bag が旧 campus で記録されているので campus のまま（`baseline.json` の `site_note`）。
+既定の site を変えたときに揃えるもの：3 つの launch（`m6r_bringup_launch.py`、`nav_launch.py`、`dispatch_launch.py`）の `_DEFAULT_SITE`、`nav_launch.py` の `_DEFAULT_VARIANT_BY_SITE`、`scripts/start_stack.sh` の `SITE` と `demo_variant_for`、`scripts/check_map_sync.py` の `DEFAULT_SITE` と `DEMO_VARIANT_BY_SITE`、`scripts/m7_make_web_map.py` の既定の `--yaml`、Web背景、runbook。回帰チェック（`scripts/regression/`）は基準 bag が旧 campus で記録されているので campus のまま（`baseline.json` の `site_note`）。
 
 launchは既定でこの地図ディレクトリをworkspaceから解決する。配置が異なる場合は `WHILL_MAPS_ROOT` を `site` ディレクトリの親に指定する。
 
