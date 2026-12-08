@@ -25,11 +25,12 @@ OS・権限・ネットワークを変えるものがある。中身を確認し
 
 | ファイル | 用途・注意 |
 | --- | --- |
-| `start_dispatch_demo.sh` | 実機bringup・Nav2・TLS配車Web・RVizの統合起動。既定は site campus-m8 / variant candidate（旧地図は --site campus）。--dry-run / --preflight対応。Ctrl-C・SIGTERM・端末の終了（HUP）のどれでも、起動したlaunchとノードをsessionごと止めて残りを表示する（#194）。残ったときは起動時に表示するsession IDで `pgrep -a -s <sid,...>`、分からなければ `pgrep -af -- 'ros2 launch\|--ros-args'` で探してSIGTERM（後者は別ターミナルのbag再生などのノードも出るのでPIDを確かめる） |
+| `start_stack.sh` | 実機bringup・Nav2・RVizの統合起動（#226）。既定は配車なし（実験）、`--dispatch` でTLS配車Webを加える（見学デモ）。地図・安全層・起動前の確認は両方で同じで、配車ありだけがwaypoints・証明書・Web背景の同期・8000/9090番を確かめる。既定は site campus-m8 / variant candidate（旧地図は --site campus）/ speed normal / ゲームパッドteleop（joy:=true、`--no-joy` で外す）。--dry-run（起動前の確認の一覧も表示）/ --preflight対応。Ctrl-C・SIGTERM・端末の終了（HUP）のどれでも、起動したlaunchとノードをsessionごと止めて残りを表示する（#194）。残ったときは起動時に表示するsession IDで `pgrep -a -s <sid,...>`、分からなければ `pgrep -af -- 'ros2 launch\|--ros-args'` で探してSIGTERM（後者は別ターミナルのbag再生などのノードも出るのでPIDを確かめる） |
+| `start_dispatch_demo.sh` | `start_stack.sh --dispatch` と同じ（配車ありの入口。既存の手順・習慣のために残す） |
 | `m6r_preflight.sh` | check 0〜5の走行前検査 |
 | `m6r_smoke_test.sh` | bag再生でlocalizer等を検証する入口 |
 | `m6r_record_calib_bag.sh` | 校正用bagの記録 |
-| `record_avoidance_bag.sh` | 屋外試験の bag を mcap で `~/bags/<run>/` に記録する。`--profile static`（#149 静止確認、D435 必須）/ `drive`（#156 受け入れ・比較、既定）。RMW・DDS XML・NIC・governor・入力トピックを録画前に確かめる |
+| `record_avoidance_bag.sh` | 屋外試験の bag を mcap で `~/bags/<run>/` に記録する。`--profile static`（#149 静止確認、D435 必須）/ `drive`（#156 受け入れ・比較、既定）。RMW・DDS XML・NIC・governor・入力トピックを録画前に確かめる。記録後に全トピックの件数を `<run>/drop_counts.csv` へ足す（欠落率は周期の基準がある `/velodyne_points` 10 Hz だけ。他の基準は #219 で決める） |
 | `check_object_placement.py` | 静止確認の bag で、置いた物と床が base_link のどこに出るかを LiDAR と深度で求める（#149、[計画書](plans/2026-10-28-avoidance-baseline.md) §4.2）。TF の既定値は校正台帳 §2.1（2026-11-13 のテープ固定より前の bag は計画書行の値を渡す）。見えるはずの物の未検出も報告する |
 | `move_bags.py` | `docs/` の bag を `~/bags/` へ移す。既定は確認だけ（[置き場](bags.md)） |
 | `m7_make_tls_cert.sh` | 配車Webの証明書作成。接続先IPを指定 |
@@ -90,7 +91,7 @@ OS・権限・ネットワークを変えるものがある。中身を確認し
 | `tests/test_check_object_placement.py` | `check_object_placement.py` の計算（校正表の判定・投影し直し・物の誤差・床の勾配）と、TF の既定値が launch・台帳と一致することのテスト（ROS 不要。ROS があれば bag の補正ツールとの一致も確かめる） |
 | `tests/test_lidar_yaw_from_drive.py` | `lidar_yaw_from_drive.py` の符号・蛇行と前後の揺れへの頑健さ・後退・停止の組を、合成の走行で確かめるテスト（ROS 不要） |
 | `tests/test_record_avoidance_bag.py` | `record_avoidance_bag.sh` の録画前の確認と記録後の確認のテスト（偽の ros2・ip。実機不要） |
-| `tests/test_dispatch_demo_launcher.py` | `start_dispatch_demo.sh` の引数・static.pcd の有無と sha256 の検査・終了処理のテスト（ROS・車体は起動しない） |
+| `tests/test_dispatch_demo_launcher.py` | `start_stack.sh` と入口 `start_dispatch_demo.sh` の引数・配車なしで配車の検査を含まないこと・static.pcd の有無と sha256 の検査・終了処理のテスト（ROS・車体は起動しない） |
 | `tests/test_default_site_consistency.py` | 既定の site と variant が 3 つの launch・起動スクリプト・`check_map_sync.py` で揃っているかのテスト（ROS は使わない） |
 
 地図生成は成果物を書き換える。現用地図を再生成する前に入力・出力先・mask を確認する。

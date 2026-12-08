@@ -1,4 +1,8 @@
-"""ROS・車体を起動せず、引数と所有プロセスの終了を検証する。"""
+"""ROS・車体を起動せず、引数と所有プロセスの終了を検証する。
+
+本体は start_stack.sh（#226 で start_dispatch_demo.sh から改名）。start_dispatch_demo.sh は
+--dispatch を付けて exec する入口として残り、配車ありの既定の検査はその入口から行う。
+"""
 import hashlib
 import os
 from pathlib import Path
@@ -9,29 +13,57 @@ import tempfile
 import time
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'start_dispatch_demo.sh'
+SCRIPT = Path(__file__).resolve().parents[1] / 'start_stack.sh'
+WRAPPER = Path(__file__).resolve().parents[1] / 'start_dispatch_demo.sh'
 
 
 class LauncherTests(unittest.TestCase):
-    def run_cli(self, *args):
-        return subprocess.run(['bash', str(SCRIPT), *args], text=True,
+    def run_cli(self, *args, script=SCRIPT):
+        return subprocess.run(['bash', str(script), *args], text=True,
                               capture_output=True, timeout=5)
 
     def test_default_commands(self):
         # 既定は campus-m8 の候補の地図（2026-11-13、#190）。3 つの launch に同じ site を渡す。
-        result = self.run_cli('--dry-run')
+        # 入口の start_dispatch_demo.sh は配車ありのまま（#226）。
+        result = self.run_cli('--dry-run', script=WRAPPER)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('m6r_bringup_launch.py site:=campus-m8\n', result.stdout)
+        self.assertIn('m6r_bringup_launch.py site:=campus-m8 joy:=true\n', result.stdout)
         self.assertIn('nav_launch.py site:=campus-m8 map_variant:=candidate speed:=normal',
                       result.stdout)
         self.assertIn('dispatch_launch.py site:=campus-m8 use_mock:=false use_tls:=true',
                       result.stdout)
         self.assertIn('rviz2', result.stdout)
+        self.assertIn('TLS証明書', result.stdout)
+        self.assertIn('check_map_sync.py', result.stdout)
+
+    def test_no_dispatch_by_default(self):
+        # 配車なし（実験）が既定。配車の launch と、配車だけが使う TLS・Web背景・ポート・
+        # waypoints の検査は含まない。地図・安全層・起動前の確認は配車ありと同じ（#226）。
+        plain = self.run_cli('--dry-run')
+        demo = self.run_cli('--dry-run', '--dispatch')
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        self.assertEqual(demo.returncode, 0, demo.stderr)
+        for word in ('dispatch_launch.py', 'TLS', 'check_map_sync.py', 'waypoints.yaml', '8000'):
+            with self.subTest(word=word):
+                self.assertNotIn(word, plain.stdout)
+                self.assertIn(word, demo.stdout)
+        for line in plain.stdout.splitlines():
+            if line.startswith('# 起動前の確認'):
+                continue
+            with self.subTest(line=line):
+                self.assertIn(line, demo.stdout.splitlines())
+        # 入口と --dispatch は同じものを表示する。
+        self.assertEqual(self.run_cli('--dry-run', script=WRAPPER).stdout, demo.stdout)
+
+    def test_no_joy(self):
+        result = self.run_cli('--dry-run', '--no-joy')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('m6r_bringup_launch.py site:=campus-m8 joy:=false\n', result.stdout)
 
     def test_fallback_campus_uses_v2(self):
-        result = self.run_cli('--dry-run', '--site', 'campus')
+        result = self.run_cli('--dry-run', '--dispatch', '--site', 'campus')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('m6r_bringup_launch.py site:=campus\n', result.stdout)
+        self.assertIn('m6r_bringup_launch.py site:=campus joy:=true\n', result.stdout)
         self.assertIn('nav_launch.py site:=campus map_variant:=v2 speed:=normal', result.stdout)
         self.assertIn('dispatch_launch.py site:=campus use_mock:=false', result.stdout)
         self.assertNotIn('campus-m8', result.stdout)

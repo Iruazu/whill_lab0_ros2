@@ -33,10 +33,11 @@ Web は HTTPS 8000、rosbridge は WSS 9090。`whill_console`（gateway 8765）�
 
 ```bash
 cd ~/whill_lab0_ros2
-scripts/start_dispatch_demo.sh
+scripts/start_stack.sh               # 実験: bringup（ゲームパッド込み）・Nav2・RViz
+scripts/start_stack.sh --dispatch    # 見学デモ: 上に配車 Web を加える
 ```
 
-bringup・Nav2・配車 Web・RViz を起動する。初期位置と preflight は手動。終了は Ctrl-C。詳細は [runbook](docs/runbook-live-demo.md)。
+`scripts/start_dispatch_demo.sh` は `start_stack.sh --dispatch` と同じ。初期位置と preflight は手動。終了は Ctrl-C。詳細は [runbook](docs/runbook-live-demo.md)。
 
 ## ビルド
 

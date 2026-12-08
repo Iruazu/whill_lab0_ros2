@@ -8,38 +8,43 @@
 
 ## 統合起動（通常）
 
-準備（1〜3 節）が済んでいれば 1 ターミナルで:
+準備（1〜3 節）が済んでいれば 1 ターミナルで。実験は配車なし、見学デモは `--dispatch` を付ける。違いは配車 Web を上に載せるかだけで、地図・安全層（failsafe / twist_mux）・起動前の確認は同じ（#226）:
 
 ```bash
 cd ~/whill_lab0_ros2
-scripts/start_dispatch_demo.sh
+scripts/start_stack.sh               # 配車なし（実験）: bringup・Nav2・RViz
+scripts/start_stack.sh --dispatch    # 配車あり（見学デモ）: 上に配車 Web を加える
 ```
 
-既定は campus-m8 / 地図 candidate / speed normal / domain 0。RMW・DDS・domain はスクリプトが設定する。
+`scripts/start_dispatch_demo.sh` は `scripts/start_stack.sh --dispatch` と同じ（従来の名前のまま使える）。
+
+既定は campus-m8 / 地図 candidate / speed normal（0.45 m/s）/ ゲームパッド teleop あり / domain 0。RMW・DDS・domain はスクリプトが設定する。normal は現行構成で停止距離を測っていない（#213）ので、最初の走行は見張りを付ける。
 
 | オプション | 用途 |
 | --- | --- |
-| `--dry-run` | 実行内容だけ表示 |
+| `--dispatch` | 配車 Web（TLS）も起動する |
+| `--dry-run` | 実行内容と起動前の確認の一覧だけ表示 |
 | `--no-rviz` | RViz を起動しない（初期位置は別途指定） |
-| `--speed slow` | 低速 |
-| `--variant candidate_hand` | 広げる前の手塗りのままの地図。Web 背景の作り直しが要る（「手塗りのままの地図（candidate_hand）に戻す」） |
-| `--site campus` | 旧地図（fallback）。Web 背景の作り直しが要る（「旧地図（campus）に戻す」） |
+| `--no-joy` | ゲームパッド teleop を起動しない（9 節「ゲームパッドで手動操縦」）。別ターミナルで teleop を起動していると、`--no-joy` でも既存スタックとして止まる |
+| `--speed slow` / `--speed fast` | 低速 0.30 / 高速 0.60 m/s |
+| `--variant candidate_hand` | 広げる前の手塗りのままの地図。配車ありでは Web 背景の作り直しが要る（「手塗りのままの地図（candidate_hand）に戻す」） |
+| `--site campus` | 旧地図（fallback）。配車ありでは Web 背景の作り直しが要る（「旧地図（campus）に戻す」） |
 | `--domain 21` | 別 domain（診断側も同じ値に） |
 | `--preflight` | 起動中のスタックに preflight を実行（別ターミナルで） |
 
 流れ:
 
-1. 機器・地図・証明書・NIC・ポート・既存ノードを確認し、bringup・Nav2・RViz を起動する
+1. 機器・地図・NIC・既存ノードを確認する。配車ありでは配車地点・証明書・Web 背景の同期・ポートも確認する。bringup（ゲームパッド teleop 込み）・Nav2・RViz を起動する
 2. localizer と map_server が active になったら、RViz（Fixed Frame `map`）の 2D Pose Estimate で初期位置を指定し、起動ターミナルで Enter
-3. Nav2 の active を待って配車 Web を起動する
-4. 別ターミナルで `scripts/start_dispatch_demo.sh --preflight`（8 節の確認も併用）
+3. Nav2 の active を待つ。配車ありではここで配車 Web を起動する
+4. 別ターミナルで `scripts/start_stack.sh --preflight`（8 節の確認も併用）
 
-- ログは `log/dispatch-demo-<日時>-<識別子>/`
-- 起動成功は入力受信・自己位置収束・Web 接続の保証ではない。preflight が失敗してもスタックは止まらないので、配車せずに原因を調べる
-- Ctrl-C で dispatch → Nav2 goal 取消 → Nav2 → bringup の順に止まる。車体の停止は現物で確かめる
+- ログは `log/stack-<日時>-<識別子>/`
+- 起動成功は入力受信・自己位置収束・Web 接続の保証ではない。preflight が失敗してもスタックは止まらないので、走行・配車せずに原因を調べる
+- Ctrl-C で dispatch（配車ありのとき）→ Nav2 goal 取消 → Nav2 → bringup の順に止まる。車体の停止は現物で確かめる
 - 端末を閉じた・SSH が切れた・二度目の Ctrl-C でも終了処理は最後まで走り、起動した launch とノードを INT → TERM → KILL で止めて残りを表示する（#194）。起動時に表示する session ID で `pgrep -a -s <sid,...>` を実行し、それでも残っていたら表示された PID に `kill -TERM` を送る。session ID が分からなければ `pgrep -af -- 'ros2 launch|--ros-args'` を使う。別ターミナルの bag 再生などのノードも表示されるので、PID を確かめてから止める
 - AP 切替・sudo 設定・証明書生成・初期位置・走行 goal は自動実行しない
-- 統合起動中に 4〜7 節の launch を重ねて起動しない
+- 統合起動中に 4〜7 節の launch を重ねて起動しない。配車なしで起動した後に配車 Web だけを足す使い方もしない（止めてから `--dispatch` で起動し直す）
 
 ## 1. 開始前の確認
 
@@ -61,7 +66,7 @@ pgrep -af 'ros2 launch|dispatch_node|mock_navigate_to_pose|m7_https_server|http.
 ```
 
 - `check_device_aliases.sh` は `/dev/whill` `/dev/imu` の有無、リンク先の VID:PID（`udev/99-whill-stack.rules` と照合）、読み書きを確かめる。番号は固定でない。別名だけ無いときは、記録を残すコマンドと戻すコマンド（`sudo udevadm trigger --action=change --name-match=/dev/ttyACM0` など）を表示する（#141）
-- `static.pcd` は Git 管理外。campus-m8 の正本は `~/bags/m5r-bench-data/2026-07-10-campus-outer-final/dufomap-m8-hires-noise-local/static.pcd`。無ければ次で複製し、上の `sha256sum -c` が `OK` になることを確かめる（`FAILED` なら使わない）。作り直すと同じ地図にならないので、作り直さない（[campus-m8 の README](maps/campus-m8/README.md) 2 節）。`start_dispatch_demo.sh` は起動前に、static.pcd が無ければ下の複製コマンドを表示して止まり、`metadata.yaml` に `static_pcd_sha256` があれば照合して、違えば止まる
+- `static.pcd` は Git 管理外。campus-m8 の正本は `~/bags/m5r-bench-data/2026-07-10-campus-outer-final/dufomap-m8-hires-noise-local/static.pcd`。無ければ次で複製し、上の `sha256sum -c` が `OK` になることを確かめる（`FAILED` なら使わない）。作り直すと同じ地図にならないので、作り直さない（[campus-m8 の README](maps/campus-m8/README.md) 2 節）。`start_stack.sh`（配車なし・ありとも）は起動前に、static.pcd が無ければ下の複製コマンドを表示して止まり、`metadata.yaml` に `static_pcd_sha256` があれば照合して、違えば止まる
 
   ```bash
   cd ~/whill_lab0_ros2
@@ -221,7 +226,7 @@ T2（Nav2）と T4（RViz）は 5・7 節のまま。Nav2 を使わず手動だ�
 - 後退も最高 0.45 m/s。配車 Web の手動救出（0.3 m/s）より速い
 - 配車 Web の手動救出と同時に操作しない。両方が `/cmd_vel_teleop` に書く
 - 起動ログに `Opened joystick: ... DualSense` が出ることを確かめる。出なければ `ls /dev/input/js*` でつながりを見る
-- 統合起動（`start_dispatch_demo.sh`）はまだ `joy:=true` を渡さない（#226 で揃える）
+- 統合起動（`start_stack.sh`、`start_dispatch_demo.sh`）は既定で `joy:=true` を渡す（#226）。外すときは `--no-joy`。配車ありでは配車 Web の手動救出と同じ `/cmd_vel_teleop` に書くので、上の「同時に操作しない」を守る
 - ボタン番号の根拠と速度は `src/whill_safety/config/teleop_joy_ps5.yaml`
 
 ## 10. 停止と撤収
