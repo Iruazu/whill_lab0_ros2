@@ -103,8 +103,13 @@ PERCEPTION_TIMEOUT_S = 2.0
 # anyway (ADR-0007 §Layer D "Patchwork++ min_range alignment"). 2.0 m gives
 # ~4.4 s at speed normal (0.45 m/s) and ~6.7 s at slow (0.3 m/s);
 # velocity_smoother's max_decel 0.5 m/s² stops within ~0.2 m / 0.09 m.
-# The x bounds are now forward distance rather than radial range; inside
-# |y| <= 0.4 m the two differ by at most 0.04 m at x = 2.0 m.
+# The x bounds are now forward distance rather than radial range. At the
+# far end, inside |y| <= 0.4 m, the two differ by at most 0.04 m (x = 2.0 m
+# is r = 2.04 m at the corner). At the near end the rectangle starts up to
+# ~8 cm later than the old radial band: r = 1.0 m at |y| = 0.4 m is
+# x = 0.92 m, which the radial test admitted and x >= 1.0 m does not.
+# Patchwork++ min_range 1.0 already drops returns that close, so the
+# difference does not remove anything /scan actually carries.
 #
 # Kept as constants, not ROS parameters: the zone is a safety boundary and
 # changing it needs the user's approval (same policy as the other failsafe
@@ -123,6 +128,9 @@ FORWARD_ZONE_HALF_WIDTH_M = 0.4
 # 原因 (p2ls 角度分解能 / ADR-0009 再検証) は Issue #102 で追う。
 FORWARD_POINT_COUNT_MIN = 1
 FORWARD_CLEAR_HYSTERESIS_S = 0.5
+# 壊れた /scan（角度が非有限、判定の例外）のログの間隔。10 Hz で毎回出すと
+# /rosout があふれる。停止そのものは毎 scan で効く。
+SCAN_BAD_LOG_THROTTLE_S = 1.0
 # Dead-input watchdog: how long we tolerate a first-message-arm layer
 # staying unarmed before shouting ERROR. 2026-07-16 incident: Layer D's
 # /scan subscription defaulted to RELIABLE while p2ls publishes
@@ -198,6 +206,11 @@ RESCUE_MAX_REVERSE_MPS = 0.2
 RESCUE_MAX_WZ = 0.6
 
 
+def scan_angles_finite(angle_min, angle_increment):
+    """True when the LaserScan angle metadata can be used for Layer D."""
+    return math.isfinite(angle_min) and math.isfinite(angle_increment)
+
+
 def forward_zone_blocked(ranges, angle_min, angle_increment, x_min, x_max,
                          half_width, count_min):
     """True when >= count_min /scan returns fall inside the Layer D rectangle.
@@ -211,12 +224,24 @@ def forward_zone_blocked(ranges, angle_min, angle_increment, x_min, x_max,
     angle_min, and the ±30° test then admitted -30.0° but not +30.0° (the
     effective fan was -30.0°..+29.5°, one 0.5° bin short on the left).
     Indexing keeps the rounding error per beam instead of accumulating it.
+
+    Fail-closed on broken angle metadata: math.cos / math.sin raise on an
+    infinite angle, and an exception here would kill the node and silence
+    /cmd_vel_safety (twist_mux then lets Nav2 through). With a non-finite
+    angle_min / angle_increment, or a beam angle that overflows, any finite
+    return counts as blocked: we cannot tell where it is, so we treat it as
+    in front. The caller logs the bad metadata (scan_angles_finite()).
     """
+    angles_ok = scan_angles_finite(angle_min, angle_increment)
     count = 0
     for i, r in enumerate(ranges):
         if not math.isfinite(r):
             continue
+        if not angles_ok:
+            return True
         a = angle_min + i * angle_increment
+        if not math.isfinite(a):
+            return True
         x = r * math.cos(a)
         if x_min <= x <= x_max and abs(r * math.sin(a)) <= half_width:
             count += 1
@@ -636,10 +661,29 @@ class FailsafeNode(Node):
         self._last_scan_time = now
         if now > 0.0:
             self._scan_rx_time = now
-        if forward_zone_blocked(
+        if not scan_angles_finite(msg.angle_min, msg.angle_increment):
+            # forward_zone_blocked() は有限の点が1つでもあれば塞がりとみなす
+            # （位置が分からない点を前方として扱う）。原因の切り分け用に知らせる。
+            self.get_logger().warn(
+                f'/scan angle metadata not finite (angle_min={msg.angle_min}, '
+                f'angle_increment={msg.angle_increment}): any finite return '
+                f'is treated as blocking Layer D',
+                throttle_duration_sec=SCAN_BAD_LOG_THROTTLE_S)
+        try:
+            blocked = forward_zone_blocked(
                 msg.ranges, msg.angle_min, msg.angle_increment,
                 FORWARD_ZONE_X_MIN_M, FORWARD_ZONE_X_MAX_M,
-                FORWARD_ZONE_HALF_WIDTH_M, FORWARD_POINT_COUNT_MIN):
+                FORWARD_ZONE_HALF_WIDTH_M, FORWARD_POINT_COUNT_MIN)
+        except Exception as e:
+            # 判定の例外でノードが落ちると /cmd_vel_safety が止まり、twist_mux の
+            # safety 枠が 0.5 s で切れて Nav2 が通る（fail-open）。想定外の scan は
+            # 塞がりとして扱い、ノードは生かす（fail-closed）。
+            self.get_logger().error(
+                f'Layer D check raised {type(e).__name__}: {e} — treating '
+                f'/scan as blocked',
+                throttle_duration_sec=SCAN_BAD_LOG_THROTTLE_S)
+            blocked = True
+        if blocked:
             # 受信時刻と同じ値にする（時計を2回読むと、塞がりの時刻が
             # 受信より後になり、D:scan_silent への引き継ぎの判定がずれる）。
             self._forward_last_blocked_time = now

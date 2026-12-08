@@ -13,7 +13,10 @@ What the tests pin:
 - left / right symmetry with the real pointcloud_to_laserscan geometry
   (float32 angle_min / angle_increment). The pre-#212 loop accumulated the
   angle and its fan was -30.0°..+29.5°;
-- the node uses the shipped constants (FailsafeNode._on_scan).
+- the node uses the shipped constants (FailsafeNode._on_scan);
+- broken angle metadata fails closed: a finite return with an infinite or
+  NaN angle blocks instead of raising (an exception would kill the node and
+  silence /cmd_vel_safety), and an exception inside the check also blocks.
 
 Time is injected by replacing FailsafeNode._now_s / _steady_s; no ROS traffic.
 """
@@ -117,6 +120,25 @@ def test_count_threshold():
     assert _blocked([1.5, 1.5], amin, inc, count_min=2)
 
 
+@pytest.mark.parametrize('amin,inc', [
+    (math.inf, 0.01), (-math.inf, 0.01), (0.0, math.inf), (0.0, math.nan),
+    (math.nan, 0.01), (0.0, 1e308)])
+def test_non_finite_angles_fail_closed(amin, inc):
+    # 1e308: beam 0 is fine (0 rad, 5 m = outside), beam 1 has no return and
+    # beam 2's angle 2e308 overflows to inf.
+    assert _blocked([5.0, math.inf, 1.5], amin, inc)
+
+
+@pytest.mark.parametrize('amin,inc', [(math.inf, 0.01), (0.0, math.nan)])
+def test_non_finite_angles_without_returns_stay_clear(amin, inc):
+    assert not _blocked([math.inf, math.nan], amin, inc)
+
+
+def test_empty_scan_is_clear():
+    assert not _blocked([], 0.0, 0.01)
+    assert not _blocked([], math.inf, math.nan)
+
+
 def _p2ls_bins_inside(x):
     """Signed angles (deg) of p2ls bins whose return at forward distance x is inside."""
     inside = []
@@ -192,3 +214,31 @@ def test_node_stops_inside_and_not_beside(node):
     clock.t += FORWARD_CLEAR_HYSTERESIS_S
     n._on_scan(_scan(1.5, -0.5))
     assert BLOCKED not in n._active_layers()
+
+
+@pytest.mark.parametrize('amin,inc', [
+    (math.inf, 0.01), (0.0, math.inf), (0.0, math.nan)])
+def test_node_bad_angles_stop_without_crashing(node, amin, inc):
+    n, _ = node
+    s = LaserScan()
+    s.angle_min, s.angle_increment = amin, inc
+    s.ranges = [5.0]
+    n._on_scan(s)
+    assert BLOCKED in n._active_layers()
+
+
+def test_node_empty_scan_is_clear(node):
+    n, _ = node
+    n._on_scan(LaserScan())
+    assert BLOCKED not in n._active_layers()
+
+
+def test_node_exception_in_check_blocks(node, monkeypatch):
+    import whill_safety.failsafe_node as fn
+
+    def boom(*_):
+        raise RuntimeError('unexpected')
+    monkeypatch.setattr(fn, 'forward_zone_blocked', boom)
+    n, _ = node
+    n._on_scan(_scan(5.0, 0.0))
+    assert BLOCKED in n._active_layers()

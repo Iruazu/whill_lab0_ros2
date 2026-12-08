@@ -23,7 +23,7 @@
 
 > 注記（2026-11-13）：LiDAR の取付（z 0.777、roll 0.24°、pitch 0.97°）と校正ファイル（VLP16db.yaml）は古い。現在は z 0.771 m・roll −0.05°・pitch +0.40°、校正ファイルは `VLP16_hires_db.yaml`（main で既定）。正本は[校正台帳](../calibration-ledger.md) §2.1・§2.2。
 
-> 注記（2026-11-16、#166）：上の「LiDARの死角」は、今の取付（z 0.771 m、pitch +0.40°）で計算し直し、比較実験の前提として [低い物の死角](../perception-blind-zone.md) にまとめた。要点：一番下の ring は LiDAR から 4.20 m で床に当たり、Layer D の停止域（base_link 1〜2 m、±30°）では高さ約 0.43 m 未満の物が LiDAR に映らない。深度は ±5 cm で約 2.5 m まで使えるが、高さ 20 cm の物は base_link 約 1.4 m より手前で視野から外れる。§6 の S1L の扱い（場面の条件を限定し、見えなくなった物を STVL に残す案）は同文書 §5 の提案で、未決定。
+> 注記（2026-11-16、#166）：上の「LiDARの死角」は、今の取付（z 0.771 m、pitch +0.40°）で計算し直し、比較実験の前提として [低い物の死角](../perception-blind-zone.md) にまとめた。要点：一番下の ring は LiDAR から 4.20 m で床に当たり、Layer D の停止域では高さ約 0.43 m 未満の物が LiDAR に映らない（当時の停止域は base_link 1〜2 m、±30°。2026-12-08 から前方 1〜2 m・左右 ±0.4 m の矩形で、約 0.45 m 未満、#212）。深度は ±5 cm で約 2.5 m まで使えるが、高さ 20 cm の物は base_link 約 1.4 m より手前で視野から外れる。§6 の S1L の扱い（場面の条件を限定し、見えなくなった物を STVL に残す案）は同文書 §5 の提案で、未決定。
 
 ### 1.2 依頼者の決定（2026-10-28）
 
@@ -70,6 +70,8 @@ twist_mux ─▶ velocity_smoother ─▶ /cmd_vel_smoothed ─▶ Collision Mon
 - 根本対応（§8）が済んだら廃止する。
 
 ### 2.2 Layer D と Collision Monitor
+
+> 注記（2026-12-08、#212）：Layer D は `avoidance` の値によらず、常に長方形（前方 1.0〜2.0 m、左右 ±0.4 m）になった。範囲は `failsafe_node.py` の定数（`FORWARD_ZONE_*`）で、`layer_d_shape` による切り替えと ±0.5 m は採らなかった（下の F2 も同じ）。扇形は 2026-11-27 の走行で経路の横の構造物に反応して解けなかった。経緯は ADR-0007 の 2026-12-08 追記。
 
 - `avoidance:=true` のときは、Layer D を長方形（前方1.0〜2.0 m、左右±0.5 m）にする（`layer_d_shape`）。脇を通り抜ける物では止まらず、Collision Monitor とは別のデータ源（`/scan`）で独立に止める仕組みとして残す。参考：2026-07-24 のbag（843 s）では、扇形で43回作動した場面が、長方形では3回だった。
 - 検知用の入力（`/perception/lidar_obstacles`、深度点群）の途絶は `extra_perception_topics` で監視する。Humble の Collision Monitor は入力が古くなっても停止しない可能性があるため。
