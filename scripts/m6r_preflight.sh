@@ -136,7 +136,7 @@ echo "   >>> and stand still. No rush — waiting up to 30 s for detection."
 # (echo は同条件で受信できることを実測済)。
 if ! timeout 30 ros2 topic echo /cmd_vel_safety --once >/dev/null 2>&1; then
     echo "   FAIL — Layer D did not engage within 30 s. Do NOT drive."
-    echo "   (person must be inside the forward ±30°, 1.0-2.0 m band;"
+    echo "   (person must be 1.0-2.0 m ahead and within 0.4 m left/right of the centre line;"
     echo "    check the failsafe log for 'ENGAGED' to see if detection fired)"
     exit 1
 fi
