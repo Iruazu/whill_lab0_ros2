@@ -19,8 +19,9 @@ Layers (per ADR-0007 §Demo-scope reduction):
      leave stale obstacle_layer cells while the chair moves. Layer C
      forces a stop within ~2 s of the pipe going silent.)
   D  /scan has >= FORWARD_POINT_COUNT_MIN points inside a forward
-     base_link sector (±FORWARD_SECTOR_HALF_ANGLE_RAD, distance
-     FORWARD_SECTOR_MIN_M..FORWARD_SECTOR_MAX_M). Continuous clear for
+     base_link rectangle (x FORWARD_ZONE_X_MIN_M..FORWARD_ZONE_X_MAX_M,
+     |y| <= FORWARD_ZONE_HALF_WIDTH_M; a ±30° fan until Issue #212).
+     Continuous clear for
      FORWARD_CLEAR_HYSTERESIS_S releases. M6R4-3 V2 blocker mitigation
      (2026-07-16 field): RPP's own collision_check reaches only ~0.3 m
      along the carrot, and once the planner replans around the person
@@ -74,23 +75,50 @@ PCL_POSE_TIMEOUT_S = 1.0
 # 2 s silent = 20 missed frames; that is well past any realistic
 # scheduling jitter and definitively means patchworkpp_node is down.
 PERCEPTION_TIMEOUT_S = 2.0
-# Layer D — forward sector perception gate. Rationale in ADR-0007
-# §Layer D. Half-angle 30° covers the chair's 0.6 m width out to 1.15 m
-# on either side; distance 1.0-2.0 m matches the effective downstream
-# perception coverage — Patchwork++ filters points closer than 1.0 m as
-# WHILL body self-return (whill_perception/config/patchworkpp.yaml
-# `min_range: 1.0`), so /scan is silent below 1.0 m by design. Layer D
-# min was 0.5 in the draft but that was aspirational; the honest number
-# is 1.0 until Patchwork++ is re-evaluated (post-demo, see ADR-0007
-# §Layer D "Patchwork++ min_range alignment"). 2.0 m gives ~6.7 s
-# reaction budget at desired_linear_vel = 0.3 m/s (velocity_smoother
-# stop distance from max_decel = 0.5 m/s² is only 0.09 m). Point
-# threshold 5 is 1/6 of a person's ~30-beam silhouette at 2 m, so
-# single ghost returns do not fire. Hysteresis 0.5 s = 5 consecutive
-# clear scans at 10 Hz — same re-latch pattern as LAYER_A_HOLD_S.
-FORWARD_SECTOR_HALF_ANGLE_RAD = math.radians(30.0)
-FORWARD_SECTOR_MIN_M = 1.0
-FORWARD_SECTOR_MAX_M = 2.0
+# Layer D — forward perception gate, a rectangle in base_link (Issue #212,
+# decided 2026-12-08). Original rationale in ADR-0007 §Layer D.
+#
+# Why a rectangle and not the earlier ±30° fan: the fan's half-width grows
+# with distance (±0.92 m at 1.6 m, ±1.0 m at 2.0 m). Nav2 keeps its path
+# 0.66-0.70 m from occupied cells (inflation 0.6 m, robot_radius 0.45 m),
+# so on the 2026-11-27 drives the far corners of the fan reached walls /
+# poles 0.9-1.0 m beside the path. Those do not move, Layer D never
+# released, and Nav2 looped on "Failed to make progress" (bags drive03 /
+# drive04, Issue #212 comments). The stop zone only has to cover what the
+# chair will drive through, so its width should not grow with distance.
+#
+# Half-width 0.4 m: the chair's half-width is 0.277 m (CR2 official width
+# 0.554 m, docs/calibration-ledger.md §1), so 0.4 m covers the body with
+# ~0.12 m on each side. Against the measured 0.66-0.70 m path-to-obstacle
+# clearance it still leaves ~0.27 m before a static object beside the path
+# enters the zone. Re-running the two 2026-11-27 bags with this zone
+# (drive03 / drive04) leaves 1-2 blocked scans each, i.e. the 0.5 s
+# hysteresis, instead of the 88 s / 54 s stops. Half-widths 0.3-0.7 m
+# all gave 1-2 scans on those bags; 0.4 m was chosen for the geometry
+# above, not tuned on the bags.
+#
+# x 1.0-2.0 m keeps the fan's radial band: Patchwork++ drops points closer
+# than 1.0 m as WHILL body self-return (whill_perception/config/
+# patchworkpp.yaml `min_range: 1.0`), so /scan has nothing below 1.0 m
+# anyway (ADR-0007 §Layer D "Patchwork++ min_range alignment"). 2.0 m gives
+# ~4.4 s at speed normal (0.45 m/s) and ~6.7 s at slow (0.3 m/s);
+# velocity_smoother's max_decel 0.5 m/s² stops within ~0.2 m / 0.09 m.
+# The x bounds are now forward distance rather than radial range. At the
+# far end, inside |y| <= 0.4 m, the two differ by at most 0.04 m (x = 2.0 m
+# is r = 2.04 m at the corner). At the near end the rectangle starts up to
+# ~8 cm later than the old radial band: r = 1.0 m at |y| = 0.4 m is
+# x = 0.92 m, which the radial test admitted and x >= 1.0 m does not.
+# Patchwork++ min_range 1.0 already drops returns that close, so the
+# difference does not remove anything /scan actually carries.
+#
+# Kept as constants, not ROS parameters: the zone is a safety boundary and
+# changing it needs the user's approval (same policy as the other failsafe
+# defaults). A parameter would let any launch widen or shrink it silently.
+# forward_zone_blocked() takes the bounds as arguments so tests and offline
+# bag replays can vary them without touching the node.
+FORWARD_ZONE_X_MIN_M = 1.0
+FORWARD_ZONE_X_MAX_M = 2.0
+FORWARD_ZONE_HALF_WIDTH_M = 0.4
 # 1, not 5: 2026-07-19 field の実測 (band_probe, 149 scan) で、帯内に人が
 # 立っていても点数は 0-2 点が支配的 (>=3 は 6/149)。ADR-0009 の「脚 ~4 点」
 # は現行の /scan (129 bin と疎) では成立せず、3 以上のいかなる閾値でも
@@ -100,6 +128,9 @@ FORWARD_SECTOR_MAX_M = 2.0
 # 原因 (p2ls 角度分解能 / ADR-0009 再検証) は Issue #102 で追う。
 FORWARD_POINT_COUNT_MIN = 1
 FORWARD_CLEAR_HYSTERESIS_S = 0.5
+# 壊れた /scan（角度が非有限、判定の例外）のログの間隔。10 Hz で毎回出すと
+# /rosout があふれる。停止そのものは毎 scan で効く。
+SCAN_BAD_LOG_THROTTLE_S = 1.0
 # Dead-input watchdog: how long we tolerate a first-message-arm layer
 # staying unarmed before shouting ERROR. 2026-07-16 incident: Layer D's
 # /scan subscription defaulted to RELIABLE while p2ls publishes
@@ -135,7 +166,7 @@ PUBLISH_HZ = 20.0
 #    に D:scan_silent が入れ替わりで作動し、停止が途切れない（判定は >=）。
 #  - 0.3 m/s で 0.5 s + 1 tick は約 0.17 m。ゼロ指令の後の減速距離
 #    （velocity_smoother の max_decel 0.5 m/s² で約 0.09 m）を足しても約 0.26 m で、
-#    Layer D の扇形の手前端 1.0 m より十分短い。
+#    Layer D の停止域の手前端 1.0 m より十分短い。
 # 0.0 で無効（#193 以前の動作、現在の既定）。上流（Patchwork++、LiDAR）ごと止まった場合は
 # C:perception_silent（2 s）も作動するので、これが効くのは
 # pointcloud_to_laserscan だけが止まった場合と、途絶から 2 s までの間。
@@ -147,7 +178,7 @@ SCAN_SILENT_S_DEFAULT = 0.0
 SCAN_SILENT_RELEASE_S = FORWARD_CLEAR_HYSTERESIS_S
 # 0 以外でこの範囲を外れる値は起動時に WARN する（拒否はしない）。0.1 s 未満は
 # 10 Hz の 1 周期より短く、正常な揺らぎで止まる。5 s を超えると、0.3 m/s で
-# 1.5 m 以上を Layer D 無しで進み、扇形（1〜2 m）の意味が無くなる。
+# 1.5 m 以上を Layer D 無しで進み、停止域（前方 1〜2 m）の意味が無くなる。
 SCAN_SILENT_SANE_RANGE_S = (0.1, 5.0)
 # Issue #161 / ADR-0013 (proposed) — teleop rescue while Layer D stops.
 # Default off: changing the stop behaviour needs the user's approval.
@@ -173,6 +204,52 @@ RESCUE_CMD_TIMEOUT_S = 0.3
 # dispatch_node's TELEOP_WZ_MAX.
 RESCUE_MAX_REVERSE_MPS = 0.2
 RESCUE_MAX_WZ = 0.6
+
+
+def scan_angles_finite(angle_min, angle_increment):
+    """True when the LaserScan angle metadata can be used for Layer D."""
+    return math.isfinite(angle_min) and math.isfinite(angle_increment)
+
+
+def forward_zone_blocked(ranges, angle_min, angle_increment, x_min, x_max,
+                         half_width, count_min):
+    """True when >= count_min /scan returns fall inside the Layer D rectangle.
+
+    The rectangle is x_min <= x <= x_max and |y| <= half_width in the scan
+    frame (base_link, pointcloud_to_laserscan's target_frame); bounds are
+    inclusive. Non-finite ranges (inf = no return) are skipped.
+
+    Each beam's angle is angle_min + i * angle_increment. Before #212 the
+    loop added angle_increment to a running sum starting from the float32
+    angle_min, and the ±30° test then admitted -30.0° but not +30.0° (the
+    effective fan was -30.0°..+29.5°, one 0.5° bin short on the left).
+    Indexing keeps the rounding error per beam instead of accumulating it.
+
+    Fail-closed on broken angle metadata: math.cos / math.sin raise on an
+    infinite angle, and an exception here would kill the node and silence
+    /cmd_vel_safety (twist_mux then lets Nav2 through). With a non-finite
+    angle_min / angle_increment, or a beam angle that overflows, any finite
+    return counts as blocked: we cannot tell where it is, so we treat it as
+    in front. The caller logs the bad metadata (scan_angles_finite()).
+    """
+    angles_ok = scan_angles_finite(angle_min, angle_increment)
+    count = 0
+    for i, r in enumerate(ranges):
+        if not math.isfinite(r):
+            continue
+        if not angles_ok:
+            return True
+        a = angle_min + i * angle_increment
+        if not math.isfinite(a):
+            return True
+        x = r * math.cos(a)
+        if x_min <= x <= x_max and abs(r * math.sin(a)) <= half_width:
+            count += 1
+            # Stop counting once the threshold is met: Layer D fires and
+            # stays engaged for the hysteresis regardless of the count.
+            if count >= count_min:
+                return True
+    return False
 
 
 def never_arrived_layers(now, anchor, grace_s, last_times):
@@ -383,9 +460,9 @@ class FailsafeNode(Node):
             f'failsafe_node ready: fitness > {FITNESS_MAX} for '
             f'{FITNESS_WINDOW_S}s | pcl_pose silent > {PCL_POSE_TIMEOUT_S}s | '
             f'perception silent > {PERCEPTION_TIMEOUT_S}s | '
-            f'forward_blocked > {FORWARD_POINT_COUNT_MIN} pts in '
-            f'±{math.degrees(FORWARD_SECTOR_HALF_ANGLE_RAD):.0f}° @ '
-            f'{FORWARD_SECTOR_MIN_M}-{FORWARD_SECTOR_MAX_M} m, '
+            f'forward_blocked >= {FORWARD_POINT_COUNT_MIN} pts in base_link '
+            f'x {FORWARD_ZONE_X_MIN_M}-{FORWARD_ZONE_X_MAX_M} m, '
+            f'|y| <= {FORWARD_ZONE_HALF_WIDTH_M} m, '
             f'hysteresis {FORWARD_CLEAR_HYSTERESIS_S}s | '
             f'A hold {LAYER_A_HOLD_S}s | publish {PUBLISH_HZ:.0f} Hz'
             + ''.join(f' | {n}' for n in ready_notes))
@@ -577,31 +654,39 @@ class FailsafeNode(Node):
     def _on_scan(self, msg):
         # Every scan updates _last_scan_time — this is what the dead-input
         # watchdog checks. _forward_last_blocked_time only ticks when the
-        # sector is blocked; a silent scan pipe would leave both at None
+        # zone is blocked; a silent scan pipe would leave both at None
         # and the watchdog would not know whether Layer D armed via
-        # "first sector block" or "first scan arrived". Track both.
+        # "first zone block" or "first scan arrived". Track both.
         now = self._now_s()
         self._last_scan_time = now
         if now > 0.0:
             self._scan_rx_time = now
-        # Count /scan returns inside the forward safety sector. Short-
-        # circuit as soon as the threshold is met — no reason to keep
-        # counting once Layer D is going to fire; the callback runs at
-        # the scan rate and the gate stays engaged for HYSTERESIS_S
-        # regardless of the exact count.
-        count = 0
-        angle = msg.angle_min
-        for r in msg.ranges:
-            if math.isfinite(r) \
-                    and FORWARD_SECTOR_MIN_M <= r <= FORWARD_SECTOR_MAX_M \
-                    and abs(angle) <= FORWARD_SECTOR_HALF_ANGLE_RAD:
-                count += 1
-                if count >= FORWARD_POINT_COUNT_MIN:
-                    # 受信時刻と同じ値にする（時計を2回読むと、塞がりの時刻が
-                    # 受信より後になり、D:scan_silent への引き継ぎの判定がずれる）。
-                    self._forward_last_blocked_time = now
-                    return
-            angle += msg.angle_increment
+        if not scan_angles_finite(msg.angle_min, msg.angle_increment):
+            # forward_zone_blocked() は有限の点が1つでもあれば塞がりとみなす
+            # （位置が分からない点を前方として扱う）。原因の切り分け用に知らせる。
+            self.get_logger().warn(
+                f'/scan angle metadata not finite (angle_min={msg.angle_min}, '
+                f'angle_increment={msg.angle_increment}): any finite return '
+                f'is treated as blocking Layer D',
+                throttle_duration_sec=SCAN_BAD_LOG_THROTTLE_S)
+        try:
+            blocked = forward_zone_blocked(
+                msg.ranges, msg.angle_min, msg.angle_increment,
+                FORWARD_ZONE_X_MIN_M, FORWARD_ZONE_X_MAX_M,
+                FORWARD_ZONE_HALF_WIDTH_M, FORWARD_POINT_COUNT_MIN)
+        except Exception as e:
+            # 判定の例外でノードが落ちると /cmd_vel_safety が止まり、twist_mux の
+            # safety 枠が 0.5 s で切れて Nav2 が通る（fail-open）。想定外の scan は
+            # 塞がりとして扱い、ノードは生かす（fail-closed）。
+            self.get_logger().error(
+                f'Layer D check raised {type(e).__name__}: {e} — treating '
+                f'/scan as blocked',
+                throttle_duration_sec=SCAN_BAD_LOG_THROTTLE_S)
+            blocked = True
+        if blocked:
+            # 受信時刻と同じ値にする（時計を2回読むと、塞がりの時刻が
+            # 受信より後になり、D:scan_silent への引き継ぎの判定がずれる）。
+            self._forward_last_blocked_time = now
 
     def _active_layers(self, now=None):
         # _tick から now を受け取り、同じ tick の判定を1つの時刻で行う。
@@ -630,7 +715,7 @@ class FailsafeNode(Node):
         if self._last_perception_time is not None \
                 and now - self._last_perception_time > PERCEPTION_TIMEOUT_S:
             out.append('C:perception_silent')
-        # Layer D forward-sector gate: fires while the sector is blocked
+        # Layer D forward-zone gate: fires while the zone is blocked
         # and stays engaged for HYSTERESIS_S after the last blocked
         # scan. Same first-message-arm pattern as Layer A/C.
         if self._forward_last_blocked_time is not None \

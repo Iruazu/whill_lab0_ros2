@@ -634,3 +634,33 @@ Layer D は `/scan` を受けるたびに `_last_scan_time` を更新するが�
 - 通常の起動（m6r_bringup → nav_launch → dispatch_launch）で `D:scan_silent` が出ない
 - 走行中に pointcloud_to_laserscan を止めると約 0.5 秒で止まり、再起動で解ける
 - 長時間走行（CPU 負荷が高いとき）で `/scan` の間隔が 0.5 秒に近づかない
+
+## Layer D の停止域を矩形に変更（#212、2026-12-08 追記）
+
+§Layer D の表（`FORWARD_SECTOR_*`、±30°、1.0〜2.0 m）は 2026-12-08 までの値として残す。現行の値は `failsafe_node.py` の `FORWARD_ZONE_*` が正。
+
+### 背景
+
+2026-11-27 の走行 2 本（drive03・drive04）で、Layer D が静的な構造物に反応したまま解けず、Nav2 が「Failed to make progress」を繰り返した。反応点は扇形の遠い角（距離 1.92〜2.0 m、横 0.88〜0.99 m）で、地図の OCC の縁から 0.05 m 以内（98.2 %・99.7 %）。Nav2 は OCC から 0.66〜0.70 m 離して経路を引くので、扇形の横の広がり（1.6 m 先で ±0.92 m）が経路の横の壁・柱に届く。あわせて、角度を `angle_min`（float32）から足し上げていたため、扇形の実範囲が −30.0°〜+29.5° と左右で非対称だった（drive04 の停止は右端の 1 bin だけ）。詳細は #212 のコメント。
+
+### 決定（ユーザー、2026-12-08）
+
+- 停止域は base_link の矩形: 前 x 1.0〜2.0 m、横 |y| ≤ 0.4 m（境界を含む）。点数の閾値 1、解除のヒステリシス 0.5 秒は変えない
+- 横 0.4 m の根拠: 車体の半幅 0.277 m（CR2 の公式全幅 0.554 m）を覆い、経路と構造物の離隔 0.67 m に対して約 0.27 m の余裕がある
+- x の下限 1.0 m は Patchwork++ の `min_range: 1.0`（従来どおり）。上限 2.0 m は normal（0.45 m/s）で約 4.4 秒、slow（0.3 m/s）で約 6.7 秒の余裕
+- 各ビームの角度は `angle_min + i * angle_increment` で求め、x = r cos a、y = r sin a で判定する（左右対称）
+- 値は ROS パラメータにせず定数のまま。停止域の変更にはユーザーの承認が要り、launch から黙って変えられないようにする。判定は関数 `forward_zone_blocked()` に分け、テストと bag の再計算は値を引数で渡す
+- 予測軌道に沿って見張る方式は別 Issue で保留
+- 起動ログは `forward_blocked >= 1 pts in base_link x 1.0-2.0 m, |y| <= 0.4 m, hysteresis 0.5s`。以前のログの `>` は判定（`count >= FORWARD_POINT_COUNT_MIN`）と食い違っていたので `>=` に直した。§運用ゲートの期待値の行は当時の記録として残す
+
+### 検証（実機なし、2026-12-08）
+
+- 単体テスト `src/whill_safety/test/test_failsafe_layer_d_zone.py`: 4 辺（x 1.0 / 2.0 は軸上で境界を含む、y ±0.4 は 1 mm 内外）と 4 隅、pointcloud_to_laserscan の bin（float32 の角度）での左右対称、ノードからの呼び出し
+- 2026-11-27 の 2 本の `/scan` を `forward_zone_blocked()` と現行の定数に通した結果: drive03 は 2,360 scan 中 2 scan で遮断、最長の作動 0.5 秒（従来は 152.0 秒から bag の終わりまで約 88 秒）。drive04 は 2,116 scan 中 1 scan、0.5 秒（従来は約 54 秒の停止）。ただし車体が止まった位置での再計算で、止まらずに進んだ先で何を見るかは再現できない
+- 基準 bag（2026-07-24 19:05、843 秒）を `scripts/demo_regression.sh --level replay --only failsafe --measure` で 2 回再生: 作動 3 回、2.24 / 2.26 秒、走行中 0 回（扇形では 40〜42 回、約 33 秒）。`scripts/regression/baseline.json` の failsafe の閾値をこの値で取り直した（作動 2〜5 回、1.5〜4.0 秒、走行中 0 回）
+- 角度が inf / NaN の `/scan` や判定の例外では、ノードを落とさず塞がりとして扱う（落ちると `/cmd_vel_safety` が途絶え、twist_mux の safety 枠が開くため）
+
+### 実機確認項目（未実施）
+
+- 2026-11-27 に止まった 2 か所を slow で通過し、Layer D で止まらないこと
+- 前方 1.0〜2.0 m・横 ±0.4 m 以内に立った人で止まり、横 0.5 m 以上では止まらないこと（左右とも）

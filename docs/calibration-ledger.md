@@ -49,9 +49,9 @@ DDS・governor・bag 録画の手順はこの台帳では扱わない。旧版�
 | 最大幅（後付け物込み） | — | — | 未測定。アームレスト、LiDAR のマスト、カメラのホルダを含めて巻尺 | 車体のみなら 0.554 m | **未測定**（#143） |
 | 出っ張り | — | — | 未測定。フットレスト前端・幅、ジョイスティックの位置と出幅 | — | **未測定**（#143） |
 | Nav2 の外形 | 半径 0.45 m の円（中心 base_link） | — | 実測なし | 前端 0.72〜0.75 m に対して前の約 0.3 m がはみ出す | **要変更**（#157） |
-| 車幅（failsafe Layer D の前提） | 0.6 m | — | 出典なし。公式 0.554 m + 余裕と読める | — | **要確認**（#157） |
+| 車幅（failsafe Layer D の前提） | 半幅 0.277 m（公式全幅 0.554 m）。Layer D の矩形の横 ±0.4 m はこれに約 0.12 m を足した値 | 2026-12-08 | #212 の決定。それまでの扇形 ±30° は出典の無い車幅 0.6 m を前提にしていた | 後付け物込みの最大幅は未測定（#143）。測った値が 0.8 m を超えたら横 0.4 m を見直す | **反映済み**（#212） |
 
-- 反映先：`src/whill_navigation/config/nav2_params.yaml:231`（local）、`:282`（global）の `robot_radius`。`src/whill_safety/whill_safety/failsafe_node.py:59`（車幅 0.6 m の前提）、`:72`（半角 30°）。
+- 反映先：`src/whill_navigation/config/nav2_params.yaml:231`（local）、`:282`（global）の `robot_radius`。`src/whill_safety/whill_safety/failsafe_node.py` の `FORWARD_ZONE_HALF_WIDTH_M`（Layer D の横 ±0.4 m、#212）。
 - 多角形への変更と全系統での統一は #157。
 - 出典：WHILL Model CR2 製品ページ <https://whill.inc/jp/model-cr2>、Model CR 製品ページ <https://whill.inc/jp/model-cr>、C2 パンフレット <https://www.whill.inc/product-literature/us/model-c2-brochure.pdf>、FDA 510(k) K261175 <https://www.accessdata.fda.gov/cdrh_docs/pdf26/K261175.pdf>、ROS2 ドライバ URDF <https://raw.githubusercontent.com/whill-labs/ros2_whill/humble/whill_description/urdf/whill_model_cr2.urdf>、ROS1 ドライバ `WHILL.h`（tread 0.496、wheel_radius 0.1325）。
 - #149 の屋外静止確認（2026-11-16）では、テープの 0（後輪のハブ中心付近、目分量）から車体前端まで 0.72〜0.75 m。LiDAR の x が 1 cm 以内で合ったので（§2.1 D）、テープの 0 と base_link の差は数 cm 以内と見る。

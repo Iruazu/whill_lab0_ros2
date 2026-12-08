@@ -3,17 +3,19 @@
   "site_note": "2026-11-13 にデモの既定 site は campus-m8 になったが、この基準は旧 campus のまま（数値は変えていない）。基準 bag の /pcl_pose が旧 campus の座標で記録されており、replay_check.py は地図間の変換をせずに比べるため、campus-m8 では記録との差が大きくなるのが正常。さらに、この基準は 2026-11-02（main 81f3ec7）に旧い LiDAR の TF（base_link→velodyne 0.484, 0.382, 0.794 m、roll −2.03°、pitch +9.00°）で測った。#186 で main の TF は 0.42, 0.36, 0.771 m、roll −0.05°、pitch +0.40° に変わり、localizer の再生は static_tf_launch.py の TF を使うので、旧 campus で回しても localizer の項目は基準を超える見込み（参考：旧 campus・新 TF・Hi-Res に補正した bag の ndt_replay_compare.py で xy の差の中央値 0.063 m。閾値は 0.02 m。補正していない基準 bag と新 TF の組み合わせは測っていない）。したがって demo_regression.sh --level replay は、#156 の走行の bag で campus-m8 の基準を取るまで main で失敗する。failsafe の項目は、bag に記録した /scan・/pcl_pose・/alignment_status を failsafe_node に流すだけで TF を使わない（failsafe_node.py は TF を参照しない）ので、TF の変更に依存しない。それまでは --level replay --only failsafe を使う。campus-m8 の 2026-11-13 の再生（docs/maps/campus-m8/ndt_replay/2026-11-13/）は ndt_replay_compare.py で Hi-Res に補正した bag と T_new_old を使った別の測り方で、この閾値の代わりにはならない。",
   "bag": "~/bags/m7-bench-data/2026-07-24-live-campus/rosbag2_2026_07_24-19_05_26",
   "site": "campus",
-  "measured_on": "2026-11-02, main 81f3ec7",
+  "measured_on": "2026-11-02, main 81f3ec7（failsafe の項目だけは 2026-12-08 に取り直した。failsafe_measured_on を参照）",
+  "failsafe_measured_on": "2026-12-08, fix/212-layer-d-rectangle d59fccf（Layer D を前方 1.0-2.0 m・左右 ±0.4 m の矩形にした #212 の後。2 回）",
+  "failsafe_limits_note": "矩形では作動が 3 回・約 2.2 秒と少なく、以前の ±15 % の幅では 1 回の揺れで落ちる。下限（2 回、1.5 秒）は Layer D が作動しなくなった壊れ方を、上限（5 回、4.0 秒）と走行中 0 回は停止域が広がった壊れ方（扇形に戻すと 40 回・33 秒）を落とす。2 回しか測っていないので、揺れで落ちたら測り直して幅を見直す。",
   "observed": {
-    "failsafe": "作動 40-42 回, 32.7-33.6 秒, 走行中 0 回（2回）",
+    "failsafe": "作動 3 回, 2.24-2.26 秒, 走行中 0 回（2回、2026-12-08、矩形）。#212 より前の扇形 ±30° では 作動 40-42 回, 32.7-33.6 秒, 走行中 0 回（2回、2026-11-02）",
     "localizer": "xy p50 0.000 m, p95 0.053-0.080 m, max 0.683 m, yaw p95 0.13-0.18 度, 姿勢 2350-2354 個（3回）",
-    "detected": "TF x+10 cm: xy p50 0.099 m, p95 0.132 m / 扇形 60 度: 走行中 9 回, 43.3 秒, 作動 52 回"
+    "detected": "TF x+10 cm: xy p50 0.099 m, p95 0.132 m / 扇形 60 度（2026-11-02、#212 より前のコードで半角を 30 から 60 度に広げた）: 走行中 9 回, 43.3 秒, 作動 52 回"
   },
   "limits": {
     "failsafe": {
       "stops_while_driving": {"max": 0},
-      "engaged_s": {"min": 28.0, "max": 38.0},
-      "engagements": {"min": 34, "max": 48}
+      "engaged_s": {"min": 1.5, "max": 4.0},
+      "engagements": {"min": 2, "max": 5}
     },
     "localizer": {
       "xy_err_p50_m": {"max": 0.02},
